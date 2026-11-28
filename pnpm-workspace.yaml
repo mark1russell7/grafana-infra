@@ -2,6 +2,10 @@
 packages:
   - "site"
 
+# An install fails when a package gets a version of a peer that is out of its range. For example, an SDK package of
+# OpenTelemetry 3.x with API 1.9 installs, and then fails at its first import of the logs API.
+strictPeerDependencies: true
+
 # Packages allowed to run install scripts.
 allowBuilds:
   esbuild: true
