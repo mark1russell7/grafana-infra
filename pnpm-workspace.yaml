@@ -5,6 +5,16 @@ packages:
 # An install fails when a package gets a version of a peer that is out of its range. For example, an SDK package of
 # OpenTelemetry 3.x with API 1.9 installs, and then fails at its first import of the logs API.
 strictPeerDependencies: true
+# The one exception: Grafana Faro 2.13 keeps its own copy of the OpenTelemetry 2.x line (otlp-transformer 0.223).
+# Those packages take API 1.9 at most. API 1.10 keeps the API of 1.9, so they get 1.10. Each rule names only
+# a package of the 2.x line, so a mismatch of the 3.x line still fails. End: a Faro release on the 3.x line.
+peerDependencyRules:
+  allowedVersions:
+    "@opentelemetry/core@2>@opentelemetry/api": "1.10"
+    "@opentelemetry/resources@2>@opentelemetry/api": "1.10"
+    "@opentelemetry/sdk-logs@0.223>@opentelemetry/api": "1.10"
+    "@opentelemetry/sdk-metrics@2>@opentelemetry/api": "1.10"
+    "@opentelemetry/sdk-trace@2>@opentelemetry/api": "1.10"
 
 # Packages allowed to run install scripts.
 allowBuilds:
