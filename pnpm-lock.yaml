@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@mark1russell7/conventions':
-        specifier: ^0.54.0
-        version: 0.54.0
+        specifier: ^0.57.0
+        version: 0.57.0
       '@mark1russell7/otel-ts':
         specifier: ^0.12.0
         version: 0.12.0(77edbb905a3ae2864ff9dd8e5f02c249)
@@ -259,8 +259,12 @@ packages:
   '@js-sdsl/ordered-map@4.4.2':
     resolution: {integrity: sha512-iUKgm52T8HOE/makSxjqoWhe95ZJA1/G1sYsGev2JDKUSS14KAgg1LHb+Ba+IPow0xflbnSkOsZcO08C7w1gYw==}
 
-  '@mark1russell7/conventions@0.54.0':
-    resolution: {integrity: sha512-pqdCwKE5ejF5Bf0pYvpbykFpzW8zgBh3MCRmpiOzuXgIYCnoEPAHmPFB316BohXS9HMV6o5OJsjfXJPq+gR+Vw==}
+  '@mark1russell7/code-shape@0.0.2':
+    resolution: {integrity: sha512-gUZF7TJ4cQRvh4V3jQNSIzRNzMpGcI8u9MdfGbrR7rE7pkiOB+xbM45b3EWwK0YXu2FQpDEHUx/JjIQIMDOIXg==}
+    engines: {node: '>=22'}
+
+  '@mark1russell7/conventions@0.57.0':
+    resolution: {integrity: sha512-fhromWe1teUEXQLmWQzHFh4vDc5GgbrkkOW2J5z9OjmhoP7cZOYWawWnAValNLSHNVcqtO2rZ1WLbZiDQ8uiTg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -357,10 +361,6 @@ packages:
   '@mark1russell7/sqlite@0.7.2':
     resolution: {integrity: sha512-tUDmEanhoJeL/mVnGvutgKkasTBk5Q4ypchxL81fKToQlE4Pgvfi1DbCTJMHCUmfjt9O63nqJI7g79SbG0QB9Q==}
     engines: {node: '>=22.13'}
-
-  '@mark1russell7/text@0.0.20':
-    resolution: {integrity: sha512-HrjBak4BE0fDC+bLzFi/c4NDCHqiUm7VhYR5YhJmkApRSB8mUOao4bFiO9Jy3xwpsCGJCj4echVDCUxXjV+3NA==}
-    engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.21':
     resolution: {integrity: sha512-Y0ZNBrHHeIo9LPJc0dWJrhjQUoK+PQHgotitEaJo3J6xppYPIBqJ0AXQBHjzpdoL7xUWYCqriFNe+WA/4S15KQ==}
@@ -1627,9 +1627,12 @@ snapshots:
 
   '@js-sdsl/ordered-map@4.4.2': {}
 
-  '@mark1russell7/conventions@0.54.0':
+  '@mark1russell7/code-shape@0.0.2': {}
+
+  '@mark1russell7/conventions@0.57.0':
     dependencies:
-      '@mark1russell7/text': 0.0.20
+      '@mark1russell7/code-shape': 0.0.2
+      '@mark1russell7/text': 0.0.21
       yaml: 2.9.1
 
   '@mark1russell7/cue@2.1.4': {}
@@ -1672,8 +1675,6 @@ snapshots:
       '@mark1russell7/rigor-statistics': 0.2.10
 
   '@mark1russell7/sqlite@0.7.2': {}
-
-  '@mark1russell7/text@0.0.20': {}
 
   '@mark1russell7/text@0.0.21': {}
 
