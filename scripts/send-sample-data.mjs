@@ -41,7 +41,7 @@ import { AggregationType, InstrumentType, MeterProvider, PeriodicExportingMetric
 import { AggregationTemporalityPreference, OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-http";
 import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
-import { BasicTracerProvider, BatchSpanProcessor } from "@opentelemetry/sdk-trace-base";
+import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import { mulberry32 } from "@mark1russell7/rigor-generators";
@@ -140,11 +140,11 @@ function sessionSpanProcessor(sessionId) {
 
 /** As otel-ts: a batch span processor with the default delay, and OTLP/HTTP JSON to /v1/traces. */
 function createTracerProvider(resource, sessionId) {
-    return new BasicTracerProvider({
+    return new TracerProvider({
         resource,
         spanProcessors : [
             sessionSpanProcessor(sessionId),
-            new BatchSpanProcessor(new OTLPTraceExporter({ url : `${ENDPOINT}/v1/traces` })),
+            new BatchSpanProcessor({ exporter : new OTLPTraceExporter({ url : `${ENDPOINT}/v1/traces` }) }),
         ],
     });
 }
@@ -412,7 +412,6 @@ class Page {
 
         this.loggerProvider = new LoggerProvider({
             resource,
-            // sdk-logs 0.223 takes an options object (0.213 took the exporter as the first argument).
             processors : [new BatchLogRecordProcessor({ exporter : new OTLPLogExporter({ url : `${ENDPOINT}/v1/logs` }), scheduledDelayMillis : 1000 })],
         });
         this.logger = this.loggerProvider.getLogger("@mark1russell7/lag");

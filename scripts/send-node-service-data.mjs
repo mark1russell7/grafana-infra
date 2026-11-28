@@ -47,8 +47,8 @@ const SERVICE_NAME = args.service;
 process.env.OTEL_EXPORTER_OTLP_ENDPOINT = args.otlp;
 
 const { startNodeTelemetry } = await import("@mark1russell7/otel-ts/node");
-const { trace, metrics, context, SpanKind, SpanStatusCode } = await import("@opentelemetry/api");
-const { logs, SeverityNumber } = await import("@opentelemetry/api-logs");
+// API 1.10 has the logs API, so the logger is the global logger that startNodeTelemetry() sets.
+const { trace, metrics, logs, context, SeverityNumber, SpanKind, SpanStatusCode } = await import("@opentelemetry/api");
 const { PeriodicExportingMetricReader } = await import("@opentelemetry/sdk-metrics");
 const { OTLPMetricExporter } = await import("@opentelemetry/exporter-metrics-otlp-http");
 
