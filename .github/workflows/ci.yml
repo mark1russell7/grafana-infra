@@ -43,7 +43,7 @@ jobs:
   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
   # template, "The site config"). The Pages workflow deploys the same site from main.
   site-check:
-    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@5d70553c6998c5f6f0fed13dc4528f6a207f2f4a # main
+    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@d15870a3cf885acf80dd4c1d404d417d74e425ee # main
     permissions:
       contents: read
 
@@ -57,6 +57,6 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@5d70553c6998c5f6f0fed13dc4528f6a207f2f4a # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@d15870a3cf885acf80dd4c1d404d417d74e425ee # main
         with:
           needs: ${{ toJSON(needs) }}
