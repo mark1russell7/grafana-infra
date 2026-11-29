@@ -21,8 +21,8 @@ importers:
         specifier: ^0.7.0
         version: 0.7.4
       '@mark1russell7/text':
-        specifier: ^0.0.21
-        version: 0.0.21
+        specifier: ^0.0.27
+        version: 0.0.27
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -67,10 +67,10 @@ importers:
     dependencies:
       '@mark1russell7/site-pages':
         specifier: ^0.8.0
-        version: 0.8.8
+        version: 0.8.9
       '@mark1russell7/text':
-        specifier: ^0.0.21
-        version: 0.0.21
+        specifier: ^0.0.27
+        version: 0.0.27
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
@@ -353,8 +353,8 @@ packages:
     resolution: {integrity: sha512-2YQKwuR9DHh5l98U8G9ADvVpjBfsZ/smMslBuPf4ryYUVSefS+xl06pulhoeH+Ya7s5uUsS7yEovg8h64E3jOw==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/site-pages@0.8.8':
-    resolution: {integrity: sha512-08GVIxJmzOmcPoq6dw9q1xR3tB3VRh0fzyJGyFGeMJqQlyWQLQOp2GWmoskCSEekXsrTkxrGTWuZGQ1JgQg02Q==}
+  '@mark1russell7/site-pages@0.8.9':
+    resolution: {integrity: sha512-QvZd4wAei5HzGOwQ2/NVC+COboucAdIqX5qx5q7hip3rlNt+ZP1hkKC1dlrAu4aLckZ6kEvv8aiABSWzTrxWsA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -364,6 +364,10 @@ packages:
 
   '@mark1russell7/text@0.0.21':
     resolution: {integrity: sha512-Y0ZNBrHHeIo9LPJc0dWJrhjQUoK+PQHgotitEaJo3J6xppYPIBqJ0AXQBHjzpdoL7xUWYCqriFNe+WA/4S15KQ==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.0.27':
+    resolution: {integrity: sha512-eHG+8jEF0tIgmTtPSawLCLJJLwPOtaI+3g8FnTDTU0LITCfzl0fiDcqcmqDvvK4qVWZNkLrFosYc/w9TWTB6iA==}
     engines: {node: '>=22.12'}
 
   '@napi-rs/wasm-runtime@1.2.6':
@@ -1670,13 +1674,15 @@ snapshots:
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.9
 
-  '@mark1russell7/site-pages@0.8.8':
+  '@mark1russell7/site-pages@0.8.9':
     dependencies:
       '@mark1russell7/rigor-statistics': 0.2.10
 
   '@mark1russell7/sqlite@0.7.4': {}
 
   '@mark1russell7/text@0.0.21': {}
+
+  '@mark1russell7/text@0.0.27': {}
 
   '@napi-rs/wasm-runtime@1.2.6(@emnapi/core@2.0.0-beta.2)(@emnapi/runtime@2.0.0-beta.2)':
     dependencies:
