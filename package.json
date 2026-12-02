@@ -16,7 +16,7 @@
   "license": "MIT",
   "private": true,
   "devDependencies": {
-    "@mark1russell7/conventions": "^0.59.0",
+    "@mark1russell7/conventions": "^0.60.0",
     "@mark1russell7/otel-ts": "^0.12.0",
     "@mark1russell7/rigor-generators": "^0.2.0",
     "@mark1russell7/sqlite": "^0.7.0",
