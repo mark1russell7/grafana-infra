@@ -67,7 +67,7 @@ importers:
     dependencies:
       '@mark1russell7/site-pages':
         specifier: ^0.8.0
-        version: 0.8.13
+        version: 0.8.14
       '@mark1russell7/text':
         specifier: ^0.0.30
         version: 0.0.30
@@ -233,8 +233,8 @@ packages:
     resolution: {integrity: sha512-SMFOJQk+5H2Xn0gCnQrSWfmiGS8L+wNJYi2McAUtvDap6vWuGEIC28GmBKq0SOUOG6V9NSDQsPgJ72CmgTjWXQ==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/site-pages@0.8.13':
-    resolution: {integrity: sha512-QGIaOFO6IdNde2X8/2FH4YAIwQLXqwqDkxxYGCMUdAIChjlFYoSdAyJuyO3L2C/v+hrLYqxrKo/CP324PdtY/Q==}
+  '@mark1russell7/site-pages@0.8.14':
+    resolution: {integrity: sha512-anPTKTWBR/jkgwkZnXGSEPkMyy+fEzKnridy4ztaRR4M2TOdFmpC35VZc4xQSVbVuFSjztDCkpt9HE7ltoevNw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1169,7 +1169,7 @@ snapshots:
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.10
 
-  '@mark1russell7/site-pages@0.8.13':
+  '@mark1russell7/site-pages@0.8.14':
     dependencies:
       '@mark1russell7/rigor-statistics': 0.2.37
 
