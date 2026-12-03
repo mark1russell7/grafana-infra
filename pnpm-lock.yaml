@@ -9,8 +9,8 @@ importers:
   .:
     devDependencies:
       '@mark1russell7/conventions':
-        specifier: ^0.61.1
-        version: 0.61.1
+        specifier: ^0.62.6
+        version: 0.62.6
       '@mark1russell7/otel-ts':
         specifier: ^0.14.0
         version: 0.14.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/instrumentation@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-node@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/semantic-conventions@1.45.0)
@@ -140,8 +140,8 @@ packages:
     resolution: {integrity: sha512-gUZF7TJ4cQRvh4V3jQNSIzRNzMpGcI8u9MdfGbrR7rE7pkiOB+xbM45b3EWwK0YXu2FQpDEHUx/JjIQIMDOIXg==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/conventions@0.61.1':
-    resolution: {integrity: sha512-B8W9qFzJ3xHmTgpEwwI05AHahZirJFZ9ey78mED4Wvl3EuV49z9u6r/HiVXUdyD6pd+4HdCQZwtA0Ym3orkgwA==}
+  '@mark1russell7/conventions@0.62.6':
+    resolution: {integrity: sha512-Q/m+05H21Nxs/IjfqXOh91pfjZObekVWkx/KQQy1KgsIyMUKEIOgO3L0eq+p3hwFAx4idftBT2Sr6b1XOjzaPg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -244,10 +244,6 @@ packages:
 
   '@mark1russell7/text@0.0.28':
     resolution: {integrity: sha512-U8yHa7xHpvb//aLjTyowHF4hksms/VKGyDKsyj+2sQcmFZWEUfluUilbhVsj7TxruMb/yv8tp65TtU8ZFAWgbw==}
-    engines: {node: '>=22.12'}
-
-  '@mark1russell7/text@0.0.29':
-    resolution: {integrity: sha512-LM1uVuIOSrGd2oOOJ2gOMHNX5DbLc7PRqyH5eT93Na26thdNyTb7nQ3RhB6N0WuhcdmFDvlMGF2rDWQ/3uLowg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/text@0.0.30':
@@ -1134,10 +1130,10 @@ snapshots:
 
   '@mark1russell7/code-shape@0.0.2': {}
 
-  '@mark1russell7/conventions@0.61.1':
+  '@mark1russell7/conventions@0.62.6':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
-      '@mark1russell7/text': 0.0.29
+      '@mark1russell7/text': 0.0.30
       yaml: 2.9.1
 
   '@mark1russell7/cue@2.1.5': {}
@@ -1176,8 +1172,6 @@ snapshots:
   '@mark1russell7/sqlite@0.7.4': {}
 
   '@mark1russell7/text@0.0.28': {}
-
-  '@mark1russell7/text@0.0.29': {}
 
   '@mark1russell7/text@0.0.30': {}
 
