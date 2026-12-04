@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   pages:
-    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@1eabce68bfd74b0df53b8c487b2e63efd08ff373 # main
+    uses: mark1russell7/template/.github/workflows/reusable-pages.yml@9c0601049ac1c5120cb3195f22a5e467e6c43a6d # main
 
   # This job examines the deployed site: the home page and the pages of site-pages.
   # It starts no code of the repository and reads only the public site.
