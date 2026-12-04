@@ -34,7 +34,7 @@ services:
   # Loki — Logs
   # =========================================================================
   loki:
-    image: grafana/loki:3.7.10
+    image: grafana/loki:3.7.11
     container_name: ${LOKI_CONTAINER_NAME:-loki}
     user: "0"
     ports:
