@@ -10,7 +10,7 @@ importers:
     devDependencies:
       '@mark1russell7/conventions':
         specifier: ^0.65.0
-        version: 0.65.0
+        version: 0.65.2
       '@mark1russell7/otel-ts':
         specifier: ^0.14.0
         version: 0.14.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/instrumentation@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-node@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/semantic-conventions@1.45.0)
@@ -140,8 +140,8 @@ packages:
     resolution: {integrity: sha512-gUZF7TJ4cQRvh4V3jQNSIzRNzMpGcI8u9MdfGbrR7rE7pkiOB+xbM45b3EWwK0YXu2FQpDEHUx/JjIQIMDOIXg==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/conventions@0.65.0':
-    resolution: {integrity: sha512-iVjbdMQCEWzUQfu33jakJseSYkNSwoPp+jOutVBvpP0XClGHEDKyK8LPG/VdOeJ7/YzTA9kpRHhF6rcBG885Jg==}
+  '@mark1russell7/conventions@0.65.2':
+    resolution: {integrity: sha512-43V2xzx0l3aDVjl+DRt7KwQhjsTxR5k/hx+vT+bcO2flebWSmEfqlh6dZRHJPONrPKC8wFFm64OzhoDGSE7AZQ==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -1146,7 +1146,7 @@ snapshots:
 
   '@mark1russell7/code-shape@0.0.2': {}
 
-  '@mark1russell7/conventions@0.65.0':
+  '@mark1russell7/conventions@0.65.2':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
       '@mark1russell7/text': 0.0.33
