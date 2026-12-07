@@ -35,7 +35,7 @@ jobs:
       match: ${{ steps.changes.outputs.match }}
     steps:
       - id: changes
-        uses: mark1russell7/template/.github/actions/changes@1c012ca75898046cf806b464c99514d0b2fade3d # main
+        uses: mark1russell7/template/.github/actions/changes@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
         with:
           paths: |
             bench/sink/**
@@ -188,6 +188,6 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@1c012ca75898046cf806b464c99514d0b2fade3d # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@07b6c23e2b9df1b144b41e230bf37f70a1f86c2c # main
         with:
           needs: ${{ toJSON(needs) }}
