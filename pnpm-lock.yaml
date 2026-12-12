@@ -19,7 +19,7 @@ importers:
         version: 0.2.10
       '@mark1russell7/sqlite':
         specifier: ^0.8.0
-        version: 0.8.1(@opentelemetry/api@1.10.0)
+        version: 0.8.2(@opentelemetry/api@1.10.0)
       '@mark1russell7/text':
         specifier: ^0.0.37
         version: 0.0.37
@@ -254,8 +254,8 @@ packages:
       react:
         optional: true
 
-  '@mark1russell7/sqlite@0.8.1':
-    resolution: {integrity: sha512-hEAIwzhLMehBnxGoCUV17sDGc75aBmP4E3ciY7jAFQr4CpKkddqnl/IfgFug83kcbpvUDMt3v8eHFrfnTPYjiw==}
+  '@mark1russell7/sqlite@0.8.2':
+    resolution: {integrity: sha512-0JECk84vhpaMihRqLpHKQe0URqfm9Nmdbl01RMfdGVIKJAIGj1zYy4JPx3RLjHuZmV34Fcf1gk2XUpDJbqJqcA==}
     engines: {node: '>=22.13'}
     peerDependencies:
       '@opentelemetry/api': ^1.9.0
@@ -1197,7 +1197,7 @@ snapshots:
       '@mark1russell7/rigor-statistics': 0.2.37
       '@mark1russell7/text': 0.0.37
 
-  '@mark1russell7/sqlite@0.8.1(@opentelemetry/api@1.10.0)':
+  '@mark1russell7/sqlite@0.8.2(@opentelemetry/api@1.10.0)':
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
 
