@@ -10,7 +10,7 @@ importers:
     devDependencies:
       '@mark1russell7/conventions':
         specifier: ^0.68.0
-        version: 0.68.5
+        version: 0.68.7
       '@mark1russell7/otel-ts':
         specifier: ^0.14.0
         version: 0.14.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/instrumentation@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-node@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/semantic-conventions@1.45.0)
@@ -67,7 +67,7 @@ importers:
     dependencies:
       '@mark1russell7/site-pages':
         specifier: ^0.9.2
-        version: 0.9.6
+        version: 0.9.7
       '@mark1russell7/text':
         specifier: ^0.0.38
         version: 0.0.38
@@ -140,8 +140,8 @@ packages:
     resolution: {integrity: sha512-gUZF7TJ4cQRvh4V3jQNSIzRNzMpGcI8u9MdfGbrR7rE7pkiOB+xbM45b3EWwK0YXu2FQpDEHUx/JjIQIMDOIXg==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/conventions@0.68.5':
-    resolution: {integrity: sha512-jieNv1LO5juIKGX9Aaw4dZlgoeSkqZPJhzlYW5Fdhsuzan4B7M0Vt7mEN4jgr3eC9XNMtamWd1nJ4JY6Na0bag==}
+  '@mark1russell7/conventions@0.68.7':
+    resolution: {integrity: sha512-Trgjos6YVTnzj/G+T9NuT+wUI/NMr3+e/PXzLZrOL+DlB0JVZEyo8PVYQsfd4wEm8zzd3HEWwstHkPxjA7QSUw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -241,8 +241,8 @@ packages:
     resolution: {integrity: sha512-SMFOJQk+5H2Xn0gCnQrSWfmiGS8L+wNJYi2McAUtvDap6vWuGEIC28GmBKq0SOUOG6V9NSDQsPgJ72CmgTjWXQ==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/site-pages@0.9.6':
-    resolution: {integrity: sha512-4iyUGE39Lfb9qfjl049lUXkQaMzV9dRrGNw6XLJUAcvGIrGRFumQbrIC1k7TUwHGNSZB609Ppv37sFOl9Nwp7A==}
+  '@mark1russell7/site-pages@0.9.7':
+    resolution: {integrity: sha512-ZERnFaBdX/UFMDLXMxhuXlrJ0mXBNArbKw/YuONi0vmFhpcJgMKgNFoiScdelaZI9ytv5FCn9XtB53JqfH03Rg==}
     engines: {node: '>=22'}
     hasBin: true
     peerDependencies:
@@ -720,6 +720,11 @@ packages:
   '@vitest/spy@5.1.2':
     resolution: {integrity: sha512-PQl0/3+p9GaY71+MHywN6oyHfLhVDD5kcbm7oNRldA2F0ExMU3S8RQdnpteJ9gFAdK5P6KCgE6LqCpUgy57KzA==}
 
+  acorn@8.19.2:
+    resolution: {integrity: sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==}
+    engines: {node: '>=0.4.0'}
+    hasBin: true
+
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
     engines: {node: '>=8'}
@@ -1151,10 +1156,11 @@ snapshots:
 
   '@mark1russell7/code-shape@0.0.2': {}
 
-  '@mark1russell7/conventions@0.68.5':
+  '@mark1russell7/conventions@0.68.7':
     dependencies:
       '@mark1russell7/code-shape': 0.0.2
       '@mark1russell7/text': 0.0.38
+      acorn: 8.19.2
       yaml: 2.9.1
 
   '@mark1russell7/cue@2.1.5': {}
@@ -1190,7 +1196,7 @@ snapshots:
     dependencies:
       '@mark1russell7/rigor-generators': 0.2.10
 
-  '@mark1russell7/site-pages@0.9.6':
+  '@mark1russell7/site-pages@0.9.7':
     dependencies:
       '@mark1russell7/files': 0.0.13
       '@mark1russell7/optional': 1.6.0
@@ -1571,6 +1577,8 @@ snapshots:
       vite: 8.4.0(@types/node@26.6.11)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
+
+  acorn@8.19.2: {}
 
   ansi-regex@5.0.1: {}
 
