@@ -24,13 +24,13 @@
  *   the view of the page that reported it.
  *
  * Usage:
- *   node scripts/send-sample-data.mjs [--endpoint http://localhost:4318]
+ *   node scripts/send-sample-data.ts [--endpoint http://localhost:4318]
  *     [--duration 180] [--interval 15] [--pages 6] [--seed 1]
  *     [--summary sample-summary.json]
  *
  * --duration is the run time in seconds. --interval is the metric export
  * interval in seconds. --summary writes the instance IDs, the trace IDs and
- * the counts to a file for `scripts/verify-pipeline.mjs --summary`.
+ * the counts to a file for `scripts/verify-pipeline.ts --summary`.
  */
 
 import { parseArgs } from "node:util";
@@ -42,10 +42,26 @@ import { AggregationTemporalityPreference, OTLPMetricExporter } from "@opentelem
 import { BatchLogRecordProcessor, LoggerProvider } from "@opentelemetry/sdk-logs";
 import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-http";
 import { BatchSpanProcessor, TracerProvider } from "@opentelemetry/sdk-trace";
+import type { Span, SpanProcessor } from "@opentelemetry/sdk-trace";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-http";
 import { resourceFromAttributes } from "@opentelemetry/resources";
+import type { Resource } from "@opentelemetry/resources";
 import { mulberry32 } from "@mark1russell7/rigor-generators";
-import { M, METRICS, S, VITAL_THRESHOLDS } from "./lib/lag-catalog.mjs";
+import { M, METRICS, S, VITAL_THRESHOLDS } from "./lib/lag-catalog.ts";
+import type { SpanDef } from "./lib/lag-catalog.ts";
+
+/** A value of an attribute of a log record or a span. */
+type AttributeValue = string | number | boolean;
+/** The attributes of an event, a log record or the resource of a worker report. */
+type Attributes = Readonly<Record<string, AttributeValue>>;
+/** The attributes of one measurement. An undefined value is not a permitted value. */
+type MetricAttributes = Readonly<Record<string, string | undefined>>;
+/** The key of a metric of the lag catalog. */
+type MetricKey = keyof typeof M;
+/** The name of a web vital. */
+type VitalName = keyof typeof VITAL_THRESHOLDS;
+/** The values of the vitals that a page view knows now. */
+type VitalValues = Partial<Record<VitalName, number>>;
 
 const { values : args } = parseArgs({
     options : {
@@ -69,40 +85,56 @@ const PAGE_ORIGIN = "http://localhost:5173";
 // ---------------------------------------------------------------------------
 
 const rnd = mulberry32(Number(args.seed));
-const uniform = (a, b) => a + (b - a) * rnd();
-const chance = (p) => rnd() < p;
-const pick = (values) => values[Math.floor(rnd() * values.length)];
-function gauss() {
+const uniform = (a: number, b: number): number => a + (b - a) * rnd();
+const chance = (p: number): boolean => rnd() < p;
+/** The item of a list at an index. It throws when the list has no such item. */
+function at<T>(values: readonly T[], index: number): T {
+    const value = values[index];
+    if (value === undefined) throw new Error(`No item at index ${index} of a list of ${values.length}`);
+    return value;
+}
+const pick = <T>(values: readonly T[]): T => at(values, Math.floor(rnd() * values.length));
+function gauss(): number {
     const u = 1 - rnd();
     const v = rnd();
     return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 /** A log-normal value with this median. A larger sigma gives a longer tail. */
-const lognormal = (median, sigma) => median * Math.exp(sigma * gauss());
+const lognormal = (median: number, sigma: number): number => median * Math.exp(sigma * gauss());
 /** Rounds to a multiple of `step`, without binary-fraction noise for steps below 1. */
-const round = (value, step) => step >= 1 ? Math.round(value / step) * step : Math.round(value / step) / Math.round(1 / step);
+const round = (value: number, step: number): number => step >= 1 ? Math.round(value / step) * step : Math.round(value / step) / Math.round(1 / step);
 
 // ---------------------------------------------------------------------------
 // The worker path: the exact JSON shape of encodeOtlpLogs (lag otlp-json.ts)
 // ---------------------------------------------------------------------------
 
-function encodeValue(value) {
+function encodeValue(value: AttributeValue): { stringValue : string } | { boolValue : boolean } | { intValue : string } | { doubleValue : number } {
     if (typeof value === "string") return { stringValue : value };
     if (typeof value === "boolean") return { boolValue : value };
     return Number.isInteger(value) ? { intValue : String(value) } : { doubleValue : value };
 }
 
-function encodeAttributes(attributes) {
+function encodeAttributes(attributes: Attributes): { key : string; value : ReturnType<typeof encodeValue> }[] {
     return Object.entries(attributes).map(([key, value]) => ({ key, value : encodeValue(value) }));
 }
 
-function millisToUnixNanoString(timeMs) {
+function millisToUnixNanoString(timeMs: number): string {
     const wholeMs = Math.floor(timeMs);
     const micros = Math.round((timeMs - wholeMs) * 1_000);
     return (BigInt(wholeMs) * 1_000_000n + BigInt(micros) * 1_000n).toString();
 }
 
-function encodeOtlpLogs(resource, scopeName, records) {
+/** One log record of the worker path, before its encoding. */
+interface WorkerLogRecord {
+    readonly timeMs : number;
+    readonly eventName : string;
+    readonly severityNumber : number;
+    readonly severityText : string;
+    readonly body : string;
+    readonly attributes : Attributes;
+}
+
+function encodeOtlpLogs(resource: Attributes, scopeName: string, records: readonly WorkerLogRecord[]): string {
     return JSON.stringify({
         resourceLogs : [{
             resource : { attributes : encodeAttributes(resource) },
@@ -127,19 +159,19 @@ function encodeOtlpLogs(resource, scopeName, records) {
 // ---------------------------------------------------------------------------
 
 /** As otel-ts: each span gets session.id when it starts. The resource does not have it. */
-function sessionSpanProcessor(sessionId) {
+function sessionSpanProcessor(sessionId: string): SpanProcessor {
     return {
-        onStart(span) {
+        onStart(span: Span): void {
             if (span.attributes["session.id"] === undefined) span.setAttribute("session.id", sessionId);
         },
-        onEnd() {},
+        onEnd(): void {},
         forceFlush : () => Promise.resolve(),
         shutdown : () => Promise.resolve(),
     };
 }
 
 /** As otel-ts: a batch span processor with the default delay, and OTLP/HTTP JSON to /v1/traces. */
-function createTracerProvider(resource, sessionId) {
+function createTracerProvider(resource: Resource, sessionId: string): TracerProvider {
     return new TracerProvider({
         resource,
         spanProcessors : [
@@ -153,8 +185,8 @@ function createTracerProvider(resource, sessionId) {
  * The attributes of a span must be in the span catalog. With `complete`, each
  * attribute that is not optional must also be there.
  */
-function checkSpanAttributes(definition, attributes, complete = true) {
-    const permitted = (key) => definition.attributes.some(a => a.endsWith("*") ? key.startsWith(a.slice(0, -1)) : a === key);
+function checkSpanAttributes(definition: SpanDef, attributes: api.Attributes, complete = true): void {
+    const permitted = (key: string): boolean => definition.attributes.some(a => a.endsWith("*") ? key.startsWith(a.slice(0, -1)) : a === key);
     for (const key of Object.keys(attributes)) {
         if (!permitted(key)) throw new Error(`span ${definition.name}: attribute ${key} is not in the catalog`);
     }
@@ -166,40 +198,69 @@ function checkSpanAttributes(definition, attributes, complete = true) {
     }
 }
 
+/** The identity of a span: the trace ID and the span ID. */
+interface SpanIdentity {
+    readonly traceId : string;
+    readonly spanId : string;
+}
+
+/** The options of a span. The times are Unix milliseconds. */
+interface SpanOptions {
+    readonly startTime : number;
+    readonly endTime? : number;
+    readonly attributes? : api.Attributes;
+    readonly parent? : SpanIdentity;
+    readonly links? : readonly SpanIdentity[];
+}
+
+/** A span that stays open until `end()`. */
+interface OpenSpan {
+    readonly identity : SpanIdentity;
+    readonly ended : boolean;
+    setAttributes(attributes: api.Attributes): void;
+    end(endTime?: number): void;
+}
+
+/** The span sink of the sample pages. */
+interface SpanSink {
+    start(definition: SpanDef, options: SpanOptions): OpenSpan;
+    record(definition: SpanDef, options: SpanOptions): void;
+}
+
 /**
  * As createOtelSpanSink: each span has the start and the end of its period,
  * in Unix milliseconds. The parent is the root context, or a remote span
  * context with the identity of `options.parent`. Thus a span can be in the
  * trace of another page. A link refers to a span of another trace.
  */
-function createSpanSink(tracer) {
-    const contextOf = (identity) => ({ traceId : identity.traceId, spanId : identity.spanId, traceFlags : api.TraceFlags.SAMPLED, isRemote : true });
-    const startSpan = (definition, options) => {
+function createSpanSink(tracer: api.Tracer): SpanSink {
+    const contextOf = (identity: SpanIdentity): api.SpanContext => ({ traceId : identity.traceId, spanId : identity.spanId, traceFlags : api.TraceFlags.SAMPLED, isRemote : true });
+    const startSpan = (definition: SpanDef, options: SpanOptions): api.Span => {
         checkSpanAttributes(definition, options.attributes ?? {});
         counts.spans[definition.name] = (counts.spans[definition.name] ?? 0) + 1;
         const parent = options.parent ? api.trace.setSpanContext(api.ROOT_CONTEXT, contextOf(options.parent)) : api.ROOT_CONTEXT;
         const links = (options.links ?? []).map(identity => ({ context : contextOf(identity) }));
         return tracer.startSpan(definition.name, {
             startTime : options.startTime,
-            attributes : options.attributes,
+            ...(options.attributes ? { attributes : options.attributes } : {}),
             ...(links.length > 0 ? { links } : {}),
         }, parent);
     };
     return {
         /** A span that stays open until `end()`, for example a page view. */
-        start(definition, options) {
+        start(definition: SpanDef, options: SpanOptions): OpenSpan {
             const span = startSpan(definition, options);
             const { traceId, spanId } = span.spanContext();
             let ended = false;
             return {
                 identity : { traceId, spanId },
                 get ended() { return ended; },
-                setAttributes(attributes) {
+                setAttributes(attributes: api.Attributes): void {
                     if (ended) return;
                     checkSpanAttributes(definition, attributes, false);
                     span.setAttributes(attributes);
                 },
-                end(endTime) {
+                end(endTime?: number): void {
                     if (ended) return;
                     ended = true;
                     span.end(endTime);
@@ -207,14 +268,14 @@ function createSpanSink(tracer) {
             };
         },
         /** A span that ended already, for example a hang. */
-        record(definition, options) {
+        record(definition: SpanDef, options: SpanOptions): void {
             startSpan(definition, options).end(options.endTime);
         },
     };
 }
 
 /** The resource of a page load: the same for the metrics, the logs and the spans. */
-function resourceOf(profile, instanceId) {
+function resourceOf(profile: Profile, instanceId: string): Resource {
     return resourceFromAttributes({
         "service.name" : profile.service,
         "service.version" : profile.version,
@@ -237,7 +298,7 @@ const HUNG_PAGE = { viewStart : 60_000, hidden : 56_000, visible : 52_000, hangS
  * The function gives the record of the hang journal: the page ID, the start
  * of the hang and the identity of the span of the view.
  */
-async function sendHungPageTrace(profile, durationMs) {
+async function sendHungPageTrace(profile: Profile, durationMs: number) {
     const now = Date.now();
     if (HUNG_PAGE.hangStart - durationMs < 30_000) throw new Error("The journal record of the hung page is not stale at the report");
     const instanceId = randomUUID();
@@ -266,7 +327,14 @@ async function sendHungPageTrace(profile, durationMs) {
 // Pages
 // ---------------------------------------------------------------------------
 
-const SCRIPTS = [
+/** The script of a long animation frame: its invoker, the kind of the invoker and the URL. */
+interface ScriptSample {
+    readonly invoker : string;
+    readonly invokerType : string;
+    readonly url : string;
+}
+
+const SCRIPTS: readonly ScriptSample[] = [
     { invoker : "IMG#hero.onload", invokerType : "event-listener", url : "https://shop.example/assets/app.js" },
     { invoker : "TimerHandler:setTimeout", invokerType : "user-callback", url : "https://cdn.example/analytics.js" },
     { invoker : "Response.json.then", invokerType : "resolve-promise", url : "https://shop.example/assets/vendor.js" },
@@ -282,7 +350,15 @@ const PRESSURE_STATES = ["nominal", "fair", "serious", "critical"];
  * operation of its context. A callback without an operation started outside
  * an operation of the app.
  */
-const LONG_CALLBACKS = [
+interface LongCallbackSample {
+    readonly name : string;
+    readonly source : string;
+    readonly kind : string;
+    readonly operation? : string;
+    readonly medianMs : number;
+}
+
+const LONG_CALLBACKS: readonly LongCallbackSample[] = [
     { name : "renderSummary", source : "await", kind : "await", operation : "checkout", medianMs : 120 },
     { name : "onBuyClick", source : "addEventListener:click", kind : "event", operation : "checkout", medianMs : 90 },
     { name : "parseCatalog", source : "Promise.then", kind : "promise", operation : "load products", medianMs : 140 },
@@ -296,20 +372,56 @@ const LONG_CALLBACKS = [
  * the attributes as sorted key=value pairs. A value goes into JSON quotes when
  * it is empty or has a space, a quote or "=".
  */
-function formatEventLine(name, attributes) {
-    const value = (v) => {
+function formatEventLine(name: string, attributes: Attributes): string {
+    const value = (v: AttributeValue | undefined): string => {
         const text = String(v);
         return text === "" || /[\s="]/.test(text) ? JSON.stringify(text) : text;
     };
     return [name, ...Object.keys(attributes).sort().map(key => `${key}=${value(attributes[key])}`)].join(" ");
 }
-const ALL_FEATURES = ["loaf", "eventTiming", "memory", "pressure", "liveness", "idle", "longCallbacks"];
+type Feature = "loaf" | "eventTiming" | "memory" | "pressure" | "liveness" | "idle" | "longCallbacks";
+
+const ALL_FEATURES: readonly Feature[] = ["loaf", "eventTiming", "memory", "pressure", "liveness", "idle", "longCallbacks"];
+
+/** The profile of one simulated page load. Times with the suffix S are seconds after the start of the run. */
+interface Profile {
+    readonly service : string;
+    readonly version : string;
+    readonly platform : string;
+    readonly mobile : boolean;
+    readonly navigation : string;
+    readonly startS : number;
+    readonly lifeS : number;
+    readonly timerMs : number;
+    readonly resolutionMs : number;
+    readonly memorySource : "modern" | "legacy" | undefined;
+    readonly features : readonly Feature[];
+    readonly thermals? : boolean;
+    /** The seconds of the hide and of the return to the page. */
+    readonly hidden? : readonly [number, number];
+    /** The seconds of the freeze and of the restore from the back/forward cache. */
+    readonly bfcache? : readonly [number, number];
+    /** The seconds of the blur and of the focus. */
+    readonly blur? : readonly [number, number];
+    /** The seconds of the hide, the freeze, the resume and the show. */
+    readonly frozen? : readonly [number, number, number, number];
+    readonly softNavigationAtS? : number;
+    readonly hang? : { readonly atS : number; readonly durationMs : number };
+    readonly abandonedHang? : { readonly durationMs : number };
+    readonly clockJump? : {
+        readonly atS : number;
+        readonly direction : "forward" | "backward";
+        readonly kind : "suspend" | "step";
+        readonly magnitudeMs : number;
+    };
+    readonly report? : { readonly atS : number; readonly type : "intervention" | "deprecation" };
+}
 
 /**
  * One profile for each simulated page load. The profiles together use every
  * navigation type and every attribute value that a real browser produces.
  */
-const PROFILES = [
+const PROFILES: readonly Profile[] = [
     {
         // The suspend (92 s to 100 s) is in the view from the back/forward cache, which starts at 90 s.
         service : "lag-sample-shop", version : "1.5.0", platform : "Windows", mobile : false,
@@ -354,17 +466,50 @@ const PROFILES = [
     },
 ];
 
-const counts = { metrics : {}, attributeSets : {}, events : {}, spans : {}, appLogs : 0 };
-const workerReports = [];
-/** The abandoned hangs, each one in the trace of the page that hung. */
-const abandonedHangs = [];
+/** The counts of the run, by name. */
+interface Counts {
+    readonly metrics : Record<string, number>;
+    readonly attributeSets : Record<string, number>;
+    readonly events : Record<string, number>;
+    readonly spans : Record<string, number>;
+    appLogs : number;
+}
 
-function checkAttributes(definition, attributes) {
+/** The result of one POST of a worker hang report. */
+interface WorkerReport {
+    readonly phase : string;
+    readonly pageViewId : string;
+    readonly workerInstanceId : string;
+    status? : number;
+    allowOrigin? : string | null;
+    response? : string;
+    error? : string;
+}
+
+/** An abandoned hang: the page that hung, and the page that reported it. */
+interface AbandonedHang {
+    readonly pageId : string;
+    readonly instanceId : string;
+    readonly viewId : string;
+    readonly traceId : string;
+    readonly spanId : string;
+    readonly durationMs : number;
+    readonly spans : Record<string, number>;
+    readonly reporter : { readonly index : number; readonly instanceId : string; readonly viewId : string; readonly traceId : string; readonly spanId : string };
+}
+
+const counts: Counts = { metrics : {}, attributeSets : {}, events : {}, spans : {}, appLogs : 0 };
+const workerReports: WorkerReport[] = [];
+/** The abandoned hangs, each one in the trace of the page that hung. */
+const abandonedHangs: AbandonedHang[] = [];
+
+function checkAttributes(definition: { readonly name : string; readonly attributes : Readonly<Record<string, readonly string[]>> }, attributes: MetricAttributes): void {
     const keys = Object.keys(definition.attributes);
     for (const key of keys) {
         if (!(key in attributes)) throw new Error(`${definition.name}: attribute ${key} is missing`);
-        if (!definition.attributes[key].includes(attributes[key])) {
-            throw new Error(`${definition.name}: ${key}="${attributes[key]}" is not a permitted value`);
+        const value = attributes[key];
+        if (value === undefined || !(definition.attributes[key] ?? []).includes(value)) {
+            throw new Error(`${definition.name}: ${key}="${value}" is not a permitted value`);
         }
     }
     for (const key of Object.keys(attributes)) {
@@ -372,8 +517,54 @@ function checkAttributes(definition, attributes) {
     }
 }
 
+/** The state of the lifecycle of a page. */
+type PageState = "active" | "passive" | "hidden" | "frozen" | "terminated";
+
+/** One page view. Its span is the root of its trace. */
+interface View {
+    readonly id : string;
+    readonly navigationType : string;
+    readonly url : string;
+    readonly startT : number;
+    inp : number;
+    cls : number;
+    reported : boolean;
+    /** The last value of each vital that the page sent as an event. */
+    readonly last : VitalValues;
+    /** The number of spans in the span of the view, by name. */
+    readonly spans : Record<string, number>;
+    readonly span : OpenSpan;
+    ttfb? : number;
+    fcp? : number;
+    lcp? : number;
+}
+
+/** The metric of each vital. */
+const VITAL_METRICS: Readonly<Record<VitalName, MetricKey>> = {
+    inp : "vitalInp", cls : "vitalCls", lcp : "vitalLcp", fcp : "vitalFcp", ttfb : "vitalTtfb",
+};
+
 class Page {
-    constructor(profile, index) {
+    readonly profile : Profile;
+    readonly index : number;
+    readonly instanceId : string;
+    readonly workerInstanceId : string;
+    readonly sessionId : string;
+    t : number;
+    state : PageState;
+    blocked : boolean;
+    readonly views : View[];
+    /** The span of the hidden or frozen period in which the page is. */
+    period : OpenSpan | undefined;
+    readonly meterProvider : MeterProvider;
+    readonly instruments : Record<string, api.Histogram | api.Counter>;
+    readonly loggerProvider : LoggerProvider;
+    readonly logger : ReturnType<LoggerProvider["getLogger"]>;
+    readonly tracerProvider : TracerProvider;
+    readonly spans : SpanSink;
+    pressureStates : Record<string, string> | undefined;
+
+    constructor(profile: Profile, index: number) {
         this.profile = profile;
         this.index = index;
         this.instanceId = randomUUID();
@@ -383,7 +574,6 @@ class Page {
         this.state = "active";
         this.blocked = false;
         this.views = [];
-        /** The span of the hidden or frozen period in which the page is. */
         this.period = undefined;
 
         const resource = resourceOf(profile, this.instanceId);
@@ -393,7 +583,7 @@ class Page {
         const exporter = new OTLPMetricExporter({
             url : `${ENDPOINT}/v1/metrics`,
             temporalityPreference : AggregationTemporalityPreference.CUMULATIVE,
-            aggregationPreference : (type) => type === InstrumentType.HISTOGRAM
+            aggregationPreference : (type: InstrumentType) => type === InstrumentType.HISTOGRAM
                 ? { type : AggregationType.EXPONENTIAL_HISTOGRAM }
                 : { type : AggregationType.DEFAULT },
         });
@@ -424,38 +614,40 @@ class Page {
         this.newView(profile.navigation);
     }
 
-    has(feature) {
+    has(feature: Feature): boolean {
         return this.profile.features.includes(feature);
     }
 
-    get view() {
-        return this.views[this.views.length - 1];
+    get view(): View {
+        return at(this.views, this.views.length - 1);
     }
 
-    newView(navigationType) {
+    newView(navigationType: string): void {
         const host = this.profile.service === "lag-sample-docs" ? "docs.example" : "shop.example";
         const path = navigationType === "soft-navigation" ? "/cart" : `/products/${10 + this.index}`;
         const previous = this.views.length > 0 ? this.view : undefined;
         const startedAt = Date.now();
         // As the page-view spans: the span of the previous view ends at the latest at the start of this view
         if (previous) this.endViewSpan(previous, startedAt);
-        const view = {
-            id : randomUUID(),
+        const id = randomUUID();
+        const url = `https://${host}${path}`;
+        // One trace for each view: the span of the view is the root
+        const span = this.spans.start(S.pageView, {
+            startTime : startedAt,
+            attributes : { "lag.page_view.id" : id, navigation_type : navigationType, "lag.page_view.url" : url },
+        });
+        const view: View = {
+            id,
             navigationType,
-            url : `https://${host}${path}`,
+            url,
             startT : this.t,
             inp : 0,
             cls : 0,
             reported : false,
             last : {},
-            /** The number of spans in the span of the view, by name. */
             spans : {},
+            span,
         };
-        // One trace for each view: the span of the view is the root
-        view.span = this.spans.start(S.pageView, {
-            startTime : startedAt,
-            attributes : { "lag.page_view.id" : view.id, navigation_type : navigationType, "lag.page_view.url" : view.url },
-        });
         this.views.push(view);
         // As the library: one event at the start of each page view, with the identity of the sampled span of the view
         this.emit("lag.page_view.start", {
@@ -472,7 +664,7 @@ class Page {
      * is hidden for the first time in the view, or at the end of the view. It
      * gets the values of the vitals at that time.
      */
-    endViewSpan(view, time) {
+    endViewSpan(view: View, time: number): void {
         if (view.span.ended) return;
         const values = this.vitalValues(view);
         view.span.setAttributes(Object.fromEntries(Object.entries(values).map(([name, value]) => [`lag.web_vital.${name}`, value])));
@@ -484,7 +676,7 @@ class Page {
      * after the end of the span of the view. `endTime` records a span that
      * ended already; without it, the span stays open.
      */
-    childSpan(definition, startTime, attributes, endTime) {
+    childSpan(definition: SpanDef, startTime: number, attributes: api.Attributes, endTime?: number): OpenSpan | undefined {
         const view = this.view;
         view.spans[definition.name] = (view.spans[definition.name] ?? 0) + 1;
         const options = { startTime, attributes, parent : view.span.identity };
@@ -493,11 +685,13 @@ class Page {
         return undefined;
     }
 
-    record(key, value, attributes = {}) {
+    record(key: MetricKey, value: number, attributes: MetricAttributes = {}): void {
         const definition = M[key];
         checkAttributes(definition, attributes);
-        if (definition.kind === "histogram") this.instruments[key].record(value, attributes);
-        else this.instruments[key].add(value, attributes);
+        const instrument = this.instruments[key];
+        if (instrument === undefined) throw new Error(`${definition.name}: no instrument`);
+        if (definition.kind === "histogram") (instrument as api.Histogram).record(value, attributes);
+        else (instrument as api.Counter).add(value, attributes);
         counts.metrics[definition.name] = (counts.metrics[definition.name] ?? 0) + 1;
         const set = `${definition.name}${JSON.stringify(attributes)}`;
         counts.attributeSets[set] = (counts.attributeSets[set] ?? 0) + 1;
@@ -511,7 +705,7 @@ class Page {
      * millisecond different: Loki drops an entry with the time and the line
      * of the previous entry of its stream.
      */
-    emit(name, attributes, timeMs) {
+    emit(name: string, attributes: Attributes, timeMs?: number): void {
         const all = { ...attributes, "lag.page_view.id" : this.view.id, "session.id" : this.sessionId };
         this.logger.emit({
             eventName : name,
@@ -525,12 +719,12 @@ class Page {
     }
 
     /** As createOtelLoggerAdapter: a plain log record without an event name. */
-    log(level, severityNumber, message, attributes) {
+    log(level: string, severityNumber: number, message: string, attributes: Attributes): void {
         this.logger.emit({ severityText : level, severityNumber, body : message, attributes : { ...attributes, "session.id" : this.sessionId } });
         counts.appLogs++;
     }
 
-    transition(to, trigger) {
+    transition(to: PageState, trigger: string): void {
         this.record("lifecycleTransitions", 1, { from : this.state, to, trigger });
         this.emit("lag.lifecycle.transition", { from : this.state, to, trigger });
         this.state = to;
@@ -545,9 +739,9 @@ class Page {
     }
 
     /** One pressure record: the histogram, and an event when the state of the source changes, as the library. */
-    pressure(source, ordinal) {
+    pressure(source: string, ordinal: number): void {
         this.record("pressureState", ordinal, { source });
-        const state = PRESSURE_STATES[ordinal];
+        const state = at(PRESSURE_STATES, ordinal);
         this.pressureStates ??= {};
         const previous = this.pressureStates[source];
         if (previous === state) return;
@@ -555,12 +749,12 @@ class Page {
         this.emit("lag.pressure.change", { source, state, ...(previous ? { previous_state : previous } : {}) });
     }
 
-    async flush() {
+    async flush(): Promise<void> {
         await Promise.allSettled([this.meterProvider.forceFlush(), this.loggerProvider.forceFlush(), this.tracerProvider.forceFlush()]);
     }
 
     /** The worker's own hang report: OTLP/HTTP JSON straight to /v1/logs. */
-    async postWorkerHangReport(phase, durationMs) {
+    async postWorkerHangReport(phase: string, durationMs: number): Promise<void> {
         const body = encodeOtlpLogs(
             { "service.name" : this.profile.service, "service.version" : this.profile.version, "service.instance.id" : this.workerInstanceId },
             "@mark1russell7/lag/worker",
@@ -573,7 +767,7 @@ class Page {
                 attributes : { "lag.page_view.id" : this.view.id, phase, duration_ms : durationMs },
             }],
         );
-        const result = { phase, pageViewId : this.view.id, workerInstanceId : this.workerInstanceId };
+        const result: WorkerReport = { phase, pageViewId : this.view.id, workerInstanceId : this.workerInstanceId };
         try {
             const response = await fetch(`${ENDPOINT}/v1/logs`, {
                 method : "POST",
@@ -596,14 +790,14 @@ class Page {
     // view; each change also sends a browser.web_vital event.
     // -----------------------------------------------------------------------
 
-    vitalValues(view) {
+    vitalValues(view: View): VitalValues {
         const p = this.profile;
         const restored = view.navigationType === "back-forward-cache" || view.navigationType === "soft-navigation";
-        const values = {};
+        const values: VitalValues = {};
         if (!view.ttfb && !restored) view.ttfb = p.navigation === "prerender" ? 0 : lognormal(p.mobile ? 520 : 260, 0.6);
         if (!view.fcp) view.fcp = restored ? lognormal(90, 0.4) : (view.ttfb ?? 0) + lognormal(p.mobile ? 1_100 : 650, 0.5);
         if (!view.lcp) view.lcp = view.fcp + lognormal(restored ? 60 : 550, 0.7);
-        if (!restored) values.ttfb = view.ttfb;
+        if (!restored) values.ttfb = view.ttfb as number;
         values.fcp = view.fcp;
         values.lcp = view.lcp;
         values.cls = view.cls;
@@ -611,14 +805,13 @@ class Page {
         return values;
     }
 
-    reportVitals(view) {
+    reportVitals(view: View): void {
         const values = this.vitalValues(view);
-        for (const [name, value] of Object.entries(values)) {
+        for (const [name, value] of Object.entries(values) as [VitalName, number][]) {
             const last = view.last[name];
             if (last === undefined) {
                 // As the library: the histogram gets the first reported value of each vital of a view.
-                const key = { inp : "vitalInp", cls : "vitalCls", lcp : "vitalLcp", fcp : "vitalFcp", ttfb : "vitalTtfb" }[name];
-                this.record(key, value, { navigation_type : view.navigationType });
+                this.record(VITAL_METRICS[name], value, { navigation_type : view.navigationType });
             }
             if (last === value) continue;
             const { good, poor } = VITAL_THRESHOLDS[name];
@@ -653,7 +846,7 @@ class Page {
     // One second of page life
     // -----------------------------------------------------------------------
 
-    async tick() {
+    async tick(): Promise<void> {
         const p = this.profile;
         const t = this.t;
 
@@ -683,7 +876,7 @@ class Page {
         this.t++;
     }
 
-    async lifecycleEvents(t) {
+    async lifecycleEvents(t: number): Promise<void> {
         const p = this.profile;
         if (p.blur && t === p.blur[0]) this.transition("passive", "blur");
         if (p.blur && t === p.blur[1]) this.transition("active", "focus");
@@ -763,7 +956,7 @@ class Page {
      * in the trace of the page that hung, because the record has the identity
      * of the span of its view. It has a link to the current view of this page.
      */
-    async reportAbandonedHang(durationMs) {
+    async reportAbandonedHang(durationMs: number): Promise<void> {
         const hung = await sendHungPageTrace(this.profile, durationMs);
         const attributes = { phase : "abandoned", duration_ms : durationMs, "lag.hang.page_id" : hung.pageId, "lag.hang.source" : "journal" };
         this.record("hangs", 1, { outcome : "abandoned" });
@@ -790,8 +983,10 @@ class Page {
     }
 
     /** A main-thread hang: the page runs nothing; only the worker reports. */
-    async hang(t) {
-        const { atS, durationMs } = this.profile.hang;
+    async hang(t: number): Promise<void> {
+        const hang = this.profile.hang;
+        if (hang === undefined) return;
+        const { atS, durationMs } = hang;
         if (t === atS + 5) await this.postWorkerHangReport("started", 5_000); // the 5 s hang threshold
         if (t === atS + Math.ceil(durationMs / 1000) - 1) {
             await this.postWorkerHangReport("ended", durationMs);
@@ -811,7 +1006,7 @@ class Page {
         }
     }
 
-    foregroundMonitors(t) {
+    foregroundMonitors(t: number): void {
         const p = this.profile;
         const view = this.view;
 
@@ -862,7 +1057,7 @@ class Page {
         // LongCallbackMonitor (the add-on @mark1russell7/lag/async-context): callbacks of 50 ms or more.
         // The library sends at most 10 events and spans each minute, and this rate stays below it.
         if (this.has("longCallbacks") && (chance(0.12) || t === 4)) {
-            const callback = t === 4 ? LONG_CALLBACKS[this.index % LONG_CALLBACKS.length] : pick(LONG_CALLBACKS);
+            const callback = t === 4 ? at(LONG_CALLBACKS, this.index % LONG_CALLBACKS.length) : pick(LONG_CALLBACKS);
             const duration = round(50 + lognormal(callback.medianMs - 50, 0.7), 0.1);
             this.record("longCallbackDuration", duration, { source_kind : callback.kind });
             const attributes = {
@@ -924,7 +1119,7 @@ class Page {
         if (t - view.startT === 5 && !view.reported) this.vitalValues(view);
     }
 
-    backgroundMonitors(t, visible) {
+    backgroundMonitors(t: number, visible: boolean): void {
         const p = this.profile;
 
         // MemoryMonitor: every 10 s.
@@ -948,7 +1143,7 @@ class Page {
         if (t % 5 === 0) this.record("clockSkew", Math.abs(0.3 + t * 0.004 + gauss() * 0.2));
     }
 
-    async close() {
+    async close(): Promise<void> {
         if (!this.view.reported || this.view.inp !== this.view.last.inp || this.view.cls !== this.view.last.cls) {
             this.reportVitals(this.view);
         }
@@ -962,13 +1157,13 @@ class Page {
 // Run
 // ---------------------------------------------------------------------------
 
-async function main() {
+async function main(): Promise<void> {
     const profiles = PROFILES.slice(0, Number(args.pages));
     const startedAt = new Date();
     console.log(`Sending sample lag telemetry to ${ENDPOINT} for ${DURATION_S} s, ${profiles.length} page loads, export every ${EXPORT_INTERVAL_MS / 1000} s.`);
 
-    const pages = [];
-    const open = new Set();
+    const pages: Page[] = [];
+    const open = new Set<Page>();
     for (let second = 0; second < DURATION_S; second++) {
         const tickStart = Date.now();
         for (const [index, profile] of profiles.entries()) {

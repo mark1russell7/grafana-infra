@@ -14,19 +14,59 @@
  *   Thus it gives at most 50 rows, one for each page load, not a time
  *   series for each page load. A click on a row selects that page load.
  *
- * Usage: node scripts/build-dashboards.mjs [--list]
+ * Usage: node scripts/build-dashboards.ts [--list]
  *   --list prints each panel and its queries.
  */
 
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { METRICS, VITAL_THRESHOLDS } from "./lib/lag-catalog.mjs";
+import { METRICS, VITAL_THRESHOLDS } from "./lib/lag-catalog.ts";
+
+/** A Grafana datasource reference. */
+interface Datasource {
+    readonly type: string;
+    readonly uid: string;
+}
+
+/** A query of a panel: the datasource and the fields of its kind. */
+interface Target {
+    readonly datasource: Datasource;
+    readonly [key: string]: unknown;
+}
+
+/** A panel of the dashboard before the layout: `w` and `h` become the grid position. */
+interface Panel {
+    readonly type: string;
+    readonly w?: number;
+    readonly h?: number;
+    readonly targets?: readonly Target[];
+    readonly [key: string]: unknown;
+}
+
+/** The options of the PromQL helpers: the group, more matchers and the range of the rate. */
+interface QueryOptions {
+    readonly by?: string | undefined;
+    readonly matchers?: readonly string[] | undefined;
+    readonly range?: string | undefined;
+}
+
+/** The thresholds of a Grafana field. */
+interface Thresholds {
+    readonly mode: string;
+    readonly steps: readonly { readonly color: string; readonly value: number | null }[];
+}
+
+/** A field override of a Grafana panel. */
+interface Override {
+    readonly matcher: { readonly id: string; readonly options: string };
+    readonly properties: readonly { readonly id: string; readonly value: unknown }[];
+}
 
 const OUTPUT = fileURLToPath(new URL("../config/grafana/provisioning/dashboards/lag-monitor.json", import.meta.url));
 
-const MIMIR = { type : "prometheus", uid : "mimir" };
-const LOKI = { type : "loki", uid : "loki" };
-const TEMPO = { type : "tempo", uid : "tempo" };
+const MIMIR: Datasource = { type : "prometheus", uid : "mimir" };
+const LOKI: Datasource = { type : "loki", uid : "loki" };
+const TEMPO: Datasource = { type : "tempo", uid : "tempo" };
 const SERVICE = 'service_name=~"$service_name"';
 const NAV = 'navigation_type=~"$navigation_type"';
 /** One page load (one SDK instance), or all of them. Mimir makes the instance label from service.instance.id. */
@@ -38,32 +78,32 @@ const INSTANCE = 'instance=~"$instance"';
  * attribute service.instance.id is the structured metadata
  * service_instance_id.
  */
-const events = (name) => `{service_name=~"$service_name", event_name${name}} | service_instance_id=~"$instance"`;
+const events = (name: string): string => `{service_name=~"$service_name", event_name${name}} | service_instance_id=~"$instance"`;
 
 // ---------------------------------------------------------------------------
 // PromQL helpers
 // ---------------------------------------------------------------------------
 
-function selector(metric, ...matchers) {
+function selector(metric: string, ...matchers: string[]): string {
     return `${metric}{${[SERVICE, INSTANCE, ...matchers].join(", ")}}`;
 }
 
 /** The rate of a native histogram, summed: one histogram for the fleet (or for each `by` group). */
-function sumRate(metric, { by, matchers = [], range = "$__rate_interval" } = {}) {
+function sumRate(metric: string, { by, matchers = [], range = "$__rate_interval" }: QueryOptions = {}): string {
     return `sum${by ? ` by (${by})` : ""} (rate(${selector(metric, ...matchers)}[${range}]))`;
 }
 
-function quantile(q, metric, options) {
+function quantile(q: number, metric: string, options?: QueryOptions): string {
     return `histogram_quantile(${q}, ${sumRate(metric, options)})`;
 }
 
 /** Observations per minute of a native histogram. */
-function observationsPerMinute(metric, options) {
+function observationsPerMinute(metric: string, options?: QueryOptions): string {
     return `60 * histogram_count(${sumRate(metric, options)})`;
 }
 
 /** A counter as a rate per minute. */
-function perMinute(metric, { by, matchers = [] } = {}) {
+function perMinute(metric: string, { by, matchers = [] }: QueryOptions = {}): string {
     return `60 * sum${by ? ` by (${by})` : ""} (rate(${selector(metric, ...matchers)}[$__rate_interval]))`;
 }
 
@@ -71,18 +111,18 @@ function perMinute(metric, { by, matchers = [] } = {}) {
 // Panel helpers
 // ---------------------------------------------------------------------------
 
-const prom = (expr, legendFormat, extra = {}) => ({ datasource : MIMIR, expr, legendFormat, range : true, instant : false, ...extra });
-const promInstant = (expr, legendFormat, extra = {}) => ({ datasource : MIMIR, expr, legendFormat, range : false, instant : true, ...extra });
-const loki = (expr, legendFormat, extra = {}) => ({ datasource : LOKI, expr, legendFormat, queryType : "range", ...extra });
-const lokiInstant = (expr, legendFormat, extra = {}) => ({ datasource : LOKI, expr, legendFormat, queryType : "instant", ...extra });
+const prom = (expr: string, legendFormat: string, extra: Record<string, unknown> = {}): Target => ({ datasource : MIMIR, expr, legendFormat, range : true, instant : false, ...extra });
+const promInstant = (expr: string, legendFormat: string, extra: Record<string, unknown> = {}): Target => ({ datasource : MIMIR, expr, legendFormat, range : false, instant : true, ...extra });
+const loki = (expr: string, legendFormat: string, extra: Record<string, unknown> = {}): Target => ({ datasource : LOKI, expr, legendFormat, queryType : "range", ...extra });
+const lokiInstant = (expr: string, legendFormat: string, extra: Record<string, unknown> = {}): Target => ({ datasource : LOKI, expr, legendFormat, queryType : "instant", ...extra });
 
 /** p50, p95 and p99 of one native histogram. */
-function quantileTargets(metric, options = {}, quantiles = [0.5, 0.95, 0.99]) {
+function quantileTargets(metric: string, options: QueryOptions = {}, quantiles: readonly number[] = [0.5, 0.95, 0.99]): Target[] {
     const suffix = options.by ? ` {{${options.by}}}` : "";
-    return quantiles.map(q => prom(quantile(q, metric, options), `p${Math.round(q * 100)}${suffix}`));
+    return quantiles.map((q) => prom(quantile(q, metric, options), `p${Math.round(q * 100)}${suffix}`));
 }
 
-function vitalThresholds(name) {
+function vitalThresholds(name: keyof typeof VITAL_THRESHOLDS): Thresholds {
     const { good, poor } = VITAL_THRESHOLDS[name];
     return {
         mode : "absolute",
@@ -94,18 +134,41 @@ function vitalThresholds(name) {
     };
 }
 
-const panels = [];
+const panels: Panel[] = [];
 
-function row(title) {
+/** The datasource of a panel: the one of its first query. */
+function datasourceOf(targets: readonly Target[]): Datasource {
+    const first = targets[0];
+    if (first === undefined) throw new Error("A panel needs at least one query.");
+    return first.datasource;
+}
+
+function row(title: string): void {
     panels.push({ type : "row", title, collapsed : false, panels : [] });
 }
 
-function timeseries(title, description, targets, { unit = "ms", w = 12, h = 8, min = 0, max, decimals, stack = false, bars = false, thresholds, overrides = [], legend = "list", interval } = {}) {
+/** The options of a time series panel. */
+interface TimeseriesOptions {
+    readonly unit?: string;
+    readonly w?: number;
+    readonly h?: number;
+    readonly min?: number | undefined;
+    readonly max?: number | undefined;
+    readonly decimals?: number | undefined;
+    readonly stack?: boolean;
+    readonly bars?: boolean;
+    readonly thresholds?: Thresholds | undefined;
+    readonly overrides?: readonly Override[];
+    readonly legend?: string;
+    readonly interval?: string | undefined;
+}
+
+function timeseries(title: string, description: string, targets: readonly Target[], { unit = "ms", w = 12, h = 8, min = 0, max, decimals, stack = false, bars = false, thresholds, overrides = [], legend = "list", interval }: TimeseriesOptions = {}): void {
     panels.push({
         type : "timeseries",
         title,
         description,
-        datasource : targets[0].datasource,
+        datasource : datasourceOf(targets),
         ...(interval ? { interval } : {}),
         w, h,
         fieldConfig : {
@@ -136,12 +199,23 @@ function timeseries(title, description, targets, { unit = "ms", w = 12, h = 8, m
     });
 }
 
-function stat(title, description, targets, { unit = "ms", w = 4, h = 4, thresholds, decimals, calcs = ["lastNotNull"], graph = true } = {}) {
+/** The options of a stat panel. */
+interface StatOptions {
+    readonly unit?: string;
+    readonly w?: number;
+    readonly h?: number;
+    readonly thresholds?: Thresholds | undefined;
+    readonly decimals?: number | undefined;
+    readonly calcs?: readonly string[];
+    readonly graph?: boolean;
+}
+
+function stat(title: string, description: string, targets: readonly Target[], { unit = "ms", w = 4, h = 4, thresholds, decimals, calcs = ["lastNotNull"], graph = true }: StatOptions = {}): void {
     panels.push({
         type : "stat",
         title,
         description,
-        datasource : targets[0].datasource,
+        datasource : datasourceOf(targets),
         w, h,
         fieldConfig : {
             defaults : {
@@ -166,12 +240,21 @@ function stat(title, description, targets, { unit = "ms", w = 4, h = 4, threshol
 }
 
 /** A table of Loki instant metric queries: one row for each label set, one column for each query. */
-function metricTable(title, description, targets, { w = 12, h = 8, rename = {}, sortBy, units = {} } = {}) {
+/** The options of a table of metric queries. */
+interface MetricTableOptions {
+    readonly w?: number;
+    readonly h?: number;
+    readonly rename?: Readonly<Record<string, string>>;
+    readonly sortBy?: string;
+    readonly units?: Readonly<Record<string, string>>;
+}
+
+function metricTable(title: string, description: string, targets: readonly Target[], { w = 12, h = 8, rename = {}, sortBy, units = {} }: MetricTableOptions = {}): void {
     panels.push({
         type : "table",
         title,
         description,
-        datasource : targets[0].datasource,
+        datasource : datasourceOf(targets),
         w, h,
         fieldConfig : {
             defaults : { custom : { align : "auto", cellOptions : { type : "auto" } } },
@@ -195,7 +278,7 @@ function metricTable(title, description, targets, { w = 12, h = 8, rename = {}, 
  * the Tempo datasource. It is an internal link: Grafana makes the URL of
  * Explore, with the time range of the dashboard.
  */
-const traceLink = (title) => ({
+const traceLink = (title: string): Record<string, unknown> => ({
     title,
     url : "",
     internal : {
@@ -210,9 +293,22 @@ const traceLink = (title) => ({
  * fields as columns. `links` gives the data links of a field, `widths` the
  * width of its column in pixels, and `mappings` the value mappings of a field.
  */
-function eventTable(title, description, expr, fields, { w = 24, h = 9, rename = {}, units = {}, links = {}, widths = {}, mappings = {} } = {}) {
-    const properties = {};
-    const add = (name, property) => (properties[rename[name] ?? name] ??= []).push(property);
+/** The options of a table of log lines. */
+interface EventTableOptions {
+    readonly w?: number;
+    readonly h?: number;
+    readonly rename?: Readonly<Record<string, string>>;
+    readonly units?: Readonly<Record<string, string>>;
+    readonly links?: Readonly<Record<string, unknown>>;
+    readonly widths?: Readonly<Record<string, number>>;
+    readonly mappings?: Readonly<Record<string, unknown>>;
+}
+
+function eventTable(title: string, description: string, expr: string, fields: readonly string[], { w = 24, h = 9, rename = {}, units = {}, links = {}, widths = {}, mappings = {} }: EventTableOptions = {}): void {
+    const properties: Record<string, { id: string; value: unknown }[]> = {};
+    const add = (name: string, property: { id: string; value: unknown }): void => {
+        (properties[rename[name] ?? name] ??= []).push(property);
+    };
     for (const [name, unit] of Object.entries(units)) add(name, { id : "unit", value : unit });
     for (const [name, value] of Object.entries(links)) add(name, { id : "links", value });
     for (const [name, value] of Object.entries(widths)) add(name, { id : "custom.width", value });
@@ -248,7 +344,7 @@ function eventTable(title, description, expr, fields, { w = 24, h = 9, rename = 
  * for each trace, with its start and its duration. A click on a trace ID
  * opens the trace.
  */
-function traceTable(title, description, query, { w = 24, h = 8 } = {}) {
+function traceTable(title: string, description: string, query: string, { w = 24, h = 8 }: { readonly w?: number; readonly h?: number } = {}): void {
     panels.push({
         type : "table",
         title,
@@ -265,7 +361,7 @@ function traceTable(title, description, query, { w = 24, h = 8 } = {}) {
  * A table of the page loads (service_instance_id) with lag events, and of
  * their sessions. A click on a page load sets the variable $instance.
  */
-function pageLoadTable(title, description) {
+function pageLoadTable(title: string, description: string): void {
     const expr = `topk(50, sum by (service_instance_id, session_id) (count_over_time(${events('=~".+"')} | session_id=~"\${session_id:regex}.*" [$__range])))`;
     panels.push({
         type : "table",
@@ -313,7 +409,7 @@ function pageLoadTable(title, description) {
  * The layers with many events are off by default: turn them on for one page
  * load.
  */
-function annotation(name, eventName, { color, enable = false, title, text, tags }) {
+function annotation(name: string, eventName: string, { color, enable = false, title, text, tags }: { readonly color: string; readonly enable?: boolean; readonly title: string; readonly text: string; readonly tags: string }): Record<string, unknown> {
     // logfmt parses the line of the event (name key=value ...), thus the templates can use each attribute
     const expr = `${events(`="${eventName}"`)} | logfmt`;
     return {
@@ -350,7 +446,7 @@ const ANNOTATIONS = [
 // Panels
 // ---------------------------------------------------------------------------
 
-const rightAxis = (name, unit, decimals) => ({
+const rightAxis = (name: string, unit: string, decimals?: number): Override => ({
     matcher : { id : "byName", options : name },
     properties : [
         { id : "custom.axisPlacement", value : "right" },
@@ -400,7 +496,7 @@ timeseries("Macrotask queue delay p50 / p95 / p99",
     [...quantileTargets("lag_macrotask_histogram"), prom(`histogram_avg(${sumRate("lag_macrotask_histogram")})`, "mean")], { w : 24 });
 
 row("Scheduling fairness (SchedulingFairnessMonitor)");
-const primitives = [
+const primitives: readonly (readonly [string, string])[] = [
     ["lag_scheduling_microtask_histogram", "microtask"],
     ["lag_scheduling_macrotask_histogram", "macrotask (setTimeout 0)"],
     ["lag_scheduling_message_channel_histogram", "MessageChannel"],
@@ -531,14 +627,14 @@ timeseries("Layout shifts per minute",
     [prom(observationsPerMinute("lag_layout_shift_histogram"), "shifts/min")], { unit : "none" });
 
 row("Web Vitals (PageViewVitals)");
-const vitals = [
+const vitals: readonly (readonly [keyof typeof VITAL_THRESHOLDS, string, string, string])[] = [
     ["inp", "INP", "lag_web_vital_inp_histogram", "Interaction to Next Paint"],
     ["cls", "CLS", "lag_web_vital_cls_histogram", "Cumulative Layout Shift"],
     ["lcp", "LCP", "lag_web_vital_lcp_histogram", "Largest Contentful Paint"],
     ["fcp", "FCP", "lag_web_vital_fcp_histogram", "First Contentful Paint"],
     ["ttfb", "TTFB", "lag_web_vital_ttfb_histogram", "Time to First Byte"],
 ];
-const thresholdText = (name) => {
+const thresholdText = (name: keyof typeof VITAL_THRESHOLDS): string => {
     const { good, poor, unit } = VITAL_THRESHOLDS[name];
     const u = unit === "ms" ? " ms" : "";
     return `Good: ${good}${u} or less. Poor: more than ${poor}${u}.`;
@@ -701,7 +797,7 @@ traceTable("Page view traces",
     `{ name = "lag.page_view" && resource.service.name =~ "$service_name" && resource.service.instance.id =~ "$instance" }`);
 
 row("Long range (recording rules, all page loads)");
-const recorded = [
+const recorded: readonly (readonly [string, string])[] = [
     ["lag_drift_histogram", "drift"],
     ["lag_macrotask_histogram", "macrotask"],
     ["lag_worker_main_block_histogram", "heartbeat delay"],
@@ -731,7 +827,7 @@ let id = 1;
 let x = 0;
 let y = 0;
 let rowHeight = 0;
-const laidOut = [];
+const laidOut: Panel[] = [];
 for (const panel of panels) {
     const { w = 24, h = 1, ...rest } = panel;
     if (panel.type === "row") {
@@ -747,7 +843,7 @@ for (const panel of panels) {
         x = 0;
         rowHeight = 0;
     }
-    const targets = rest.targets.map((t, i) => ({ refId : String.fromCharCode(65 + i), ...t }));
+    const targets = (rest.targets ?? []).map((t, i) => ({ refId : String.fromCharCode(65 + i), ...t }));
     laidOut.push({ ...rest, targets, id : id++, gridPos : { h, w, x, y } });
     x += w;
     rowHeight = Math.max(rowHeight, h);
@@ -851,7 +947,7 @@ const dashboard = {
 };
 
 // Every catalog metric must appear in at least one query.
-const allExpressions = laidOut.flatMap(p => (p.targets ?? []).map(t => t.expr)).join("\n");
+const allExpressions = laidOut.flatMap((p) => (p.targets ?? []).map((t) => t["expr"])).join("\n");
 const missing = METRICS.filter(m => !new RegExp(`\\b${m.name}\\b`).test(allExpressions)).map(m => m.name);
 if (missing.length > 0) {
     console.error(`Metrics without a panel: ${missing.join(", ")}`);
@@ -866,11 +962,11 @@ if (process.argv.includes("--list")) {
     let currentRow = "";
     for (const panel of laidOut) {
         if (panel.type === "row") {
-            currentRow = panel.title;
+            currentRow = String(panel["title"]);
             console.log(`\n## ${currentRow}`);
             continue;
         }
-        console.log(`- ${panel.title} [${panel.type}]`);
-        for (const t of panel.targets) console.log(`    ${t.refId}: ${t.expr ?? t.query}`);
+        console.log(`- ${String(panel["title"])} [${panel.type}]`);
+        for (const t of panel.targets ?? []) console.log(`    ${String(t["refId"])}: ${String(t["expr"] ?? t["query"])}`);
     }
 }

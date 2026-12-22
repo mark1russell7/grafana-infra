@@ -157,7 +157,7 @@ otelcol.processor.transform "span_metrics" {
 // page views of the browsers are often long), and TRACE_SAMPLE_PERCENT
 // percent of the other traces. The default, 100, keeps each trace. CI sets 0
 // to check that the sampler drops the traces with no error, and that the span
-// metrics still count their spans (scripts/verify-pipeline.mjs
+// metrics still count their spans (scripts/verify-pipeline.ts
 // --sampled-summary).
 // -----------------------------------------------------------------------------
 otelcol.processor.tail_sampling "default" {

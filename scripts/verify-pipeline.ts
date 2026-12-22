@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Verifies the stack end to end after `scripts/send-sample-data.mjs`:
+ * Verifies the stack end to end after `scripts/send-sample-data.ts`:
  *
  * 1. Alloy, Mimir, Loki and Grafana are ready.
  * 2. The OTLP receiver answers CORS preflights for localhost pages only.
@@ -25,7 +25,7 @@
  *    panel and every annotation layer returns data through the Grafana
  *    datasource API. Grafana reads the traces from Tempo, and the Loki
  *    datasource links lag_page_view_trace_id to Tempo.
- * 8. With --node-summary (scripts/send-node-service-data.mjs): the Node
+ * 8. With --node-summary (scripts/send-node-service-data.ts): the Node
  *    service of the sample. Tempo has each trace. Each log line in Loki has
  *    the trace ID and the span ID of its request. Mimir has the span metrics
  *    of Alloy for the service, with exemplars that have the trace IDs, and
@@ -37,9 +37,9 @@
  *    request: the connectors of Alloy count the spans before the sampler.
  *
  * Usage:
- *   node scripts/verify-pipeline.mjs [--summary sample-summary.json]
+ *   node scripts/verify-pipeline.ts [--summary sample-summary.json]
  *     [--node-summary node-summary.json]
- *   node scripts/verify-pipeline.mjs --sampled-summary node-summary-sampled.json
+ *   node scripts/verify-pipeline.ts --sampled-summary node-summary-sampled.json
  *     [--grafana http://localhost:3000] [--user admin --password admin]
  *     [--catalog ../lag/packages/lag/src/metric-catalog.ts]
  *
@@ -48,7 +48,258 @@
 
 import { parseArgs } from "node:util";
 import { readFileSync } from "node:fs";
-import { CALLBACK_SOURCE_KINDS, EVENTS, METRICS, SPANS } from "./lib/lag-catalog.mjs";
+import { CALLBACK_SOURCE_KINDS, EVENTS, METRICS, SPANS } from "./lib/lag-catalog.ts";
+import type { SpanDef } from "./lib/lag-catalog.ts";
+
+// ---------------------------------------------------------------------------
+// The shapes of the JSON that this script reads. Each type has only the fields that the checks use.
+// ---------------------------------------------------------------------------
+
+type Labels = Record<string, string>;
+/** The number of spans for each span name. */
+type SpanCounts = Record<string, number>;
+
+/** One view of a page in the summary of the browser sample. */
+interface SampleView {
+    id: string;
+    traceId: string;
+    spanId: string;
+    navigationType: string;
+    spans: SpanCounts;
+}
+/** One page load in the summary of the browser sample. */
+interface SamplePage {
+    index: number;
+    service: string;
+    instanceId: string;
+    views: SampleView[];
+}
+/** A hang that the page did not report, and the view that reported it later. */
+interface AbandonedHang {
+    pageId: string;
+    traceId: string;
+    spanId: string;
+    viewId: string;
+    instanceId: string;
+    spans: SpanCounts;
+    reporter: { index: number; viewId: string; instanceId: string; traceId: string; spanId: string };
+}
+/** One hang report that the worker posted. */
+interface WorkerReport {
+    phase: string;
+    status: number;
+    allowOrigin: string;
+    response: string;
+    pageViewId: string;
+}
+/** The file that `scripts/send-sample-data.ts` writes. */
+interface SampleSummary {
+    startedAt: string;
+    endedAt: string;
+    pages: SamplePage[];
+    counts: { events: Record<string, number> };
+    workerReports: WorkerReport[];
+    abandonedHangs?: AbandonedHang[];
+}
+/** One request of the Node sample. */
+interface NodeTrace {
+    traceId: string;
+    spanId: string;
+    line: string;
+    failed?: boolean;
+}
+/** The file that `scripts/send-node-service-data.ts` writes. */
+interface NodeSummary {
+    service: string;
+    startedAt: string;
+    endedAt: string;
+    requests: number;
+    traces: NodeTrace[];
+}
+
+/** One series of an instant query of Mimir. */
+interface PromSeries {
+    metric: Labels;
+    value: [number, string];
+    histogram?: unknown;
+}
+interface PromQueryReply {
+    status: string;
+    data: { result: PromSeries[] };
+}
+interface PromSeriesReply {
+    data?: { __name__: string }[];
+}
+interface PromMetadataReply {
+    data?: Record<string, { type: string; unit?: string }[]>;
+}
+interface PromRule {
+    name: string;
+    health: string;
+    lastError?: string;
+}
+interface PromRulesReply {
+    data?: { groups?: { name: string; rules: PromRule[] }[] };
+}
+interface PromExemplar {
+    labels?: Labels;
+}
+interface PromExemplarsReply {
+    data?: { exemplars?: PromExemplar[] }[];
+}
+
+/** A Loki entry: the time, the line, and the metadata that the flag categorize-labels adds. */
+type LokiValue = [string, string, { structuredMetadata?: Labels }?];
+interface LokiSeriesReply {
+    data?: Labels[];
+}
+interface LokiValuesReply {
+    data?: string[];
+}
+interface LokiInstantReply {
+    data?: { result?: { value?: [number, string] }[] };
+}
+interface LokiRangeReply {
+    status?: string;
+    data?: { result?: { values: LokiValue[] }[] };
+}
+
+/** An attribute value of OTLP JSON. */
+interface OtlpValue {
+    stringValue?: string;
+    intValue?: string | number;
+    doubleValue?: number;
+    boolValue?: boolean;
+}
+interface OtlpAttribute {
+    key: string;
+    value?: OtlpValue;
+}
+type AttributeValue = string | number | boolean | undefined;
+type Attributes = Record<string, AttributeValue>;
+interface OtlpSpan {
+    name: string;
+    spanId: string;
+    parentSpanId?: string;
+    startTimeUnixNano: string;
+    endTimeUnixNano: string;
+    attributes?: OtlpAttribute[];
+    links?: { traceId: string; spanId: string }[];
+}
+interface OtlpResourceSpans {
+    resource?: { attributes?: OtlpAttribute[] };
+    scopeSpans?: { scope?: { name?: string }; spans?: OtlpSpan[] }[];
+}
+interface TempoTraceReply {
+    trace?: { resourceSpans?: OtlpResourceSpans[] };
+    batches?: OtlpResourceSpans[];
+}
+/** A span of a trace, in the form that the checks use. */
+interface TempoSpan {
+    name: string;
+    spanId: string;
+    parentSpanId: string | undefined;
+    startNs: bigint;
+    endNs: bigint;
+    attributes: Attributes;
+    links: { traceId: string; spanId: string }[];
+    resource: Attributes;
+    scope: string | undefined;
+}
+
+interface DashDatasource {
+    type?: string;
+    uid?: string;
+}
+/** A panel target has `expr` for Prometheus and Loki, and `query` for Tempo. The script reads the field of the kind of each target. */
+interface DashTarget {
+    refId: string;
+    datasource?: DashDatasource;
+    expr: string;
+    query: string;
+    queryType?: string;
+    limit?: number;
+    tableType?: string;
+    legendFormat?: string;
+    maxLines?: number;
+    range?: boolean;
+    instant?: boolean;
+}
+interface DashLink {
+    internal?: { datasourceUid?: string; query?: { query?: string } };
+}
+interface DashPanel {
+    type: string;
+    title: string;
+    datasource?: DashDatasource;
+    targets: DashTarget[];
+    fieldConfig?: { overrides?: { matcher?: { options?: unknown }; properties?: { id: string; value?: DashLink[] }[] }[] };
+    transformations?: { id: string; options: { include: { names: string[] } } }[];
+}
+interface Dashboard {
+    title: string;
+    schemaVersion: number;
+    panels: DashPanel[];
+    templating: { list: { name: string; query: string | { query: string }; datasource: { uid: string } }[] };
+    annotations: { list: { name: string; builtIn?: number; datasource?: DashDatasource; target: { expr: string } }[] };
+}
+interface DashboardReply {
+    dashboard: Dashboard;
+    meta: { provisioned: boolean };
+}
+interface DatasourceReply {
+    jsonData?: {
+        derivedFields?: { matcherType?: string; matcherRegex?: string; datasourceUid?: string }[];
+        tracesToLogsV2?: { query?: string };
+    };
+}
+/** One query of a Grafana panel, as the datasource API of Grafana reads it. */
+interface PanelQuery {
+    refId: string;
+    datasource: DashDatasource | undefined;
+    queryType?: string | undefined;
+    query?: string | undefined;
+    limit?: number | undefined;
+    tableType?: string | undefined;
+    expr?: string | undefined;
+    legendFormat?: string | undefined;
+    maxLines?: number | undefined;
+    range?: boolean | undefined;
+    instant?: boolean | undefined;
+    intervalMs?: number | undefined;
+    maxDataPoints?: number | undefined;
+}
+interface DsFrame {
+    schema?: { fields?: { name?: string; type?: string }[] };
+    data?: { values?: unknown[][] };
+}
+interface DsResult {
+    error?: string;
+    frames?: DsFrame[];
+}
+interface DsReply {
+    results?: Record<string, DsResult>;
+}
+/** One checked query of a panel. */
+interface PanelRow {
+    row: string;
+    panel: string;
+    refId: string;
+    ok: boolean;
+    frames: number;
+    withData: number;
+    error: string | undefined;
+}
+
+/** All the spans of the catalog, as a list of the plain type (the catalog keeps the literal types of each span). */
+const SPAN_DEFS: readonly SpanDef[] = SPANS;
+
+/** The first item of a list. It throws when the list is empty. */
+function first<T>(list: readonly T[], what: string): T {
+    const item = list[0];
+    if (item === undefined) throw new TypeError(`${what}: the list is empty`);
+    return item;
+}
 
 const { values : args } = parseArgs({
     options : {
@@ -69,9 +320,9 @@ const { values : args } = parseArgs({
     },
 });
 
-const summary = args.summary ? JSON.parse(readFileSync(args.summary, "utf8")) : undefined;
-const nodeSummary = args["node-summary"] ? JSON.parse(readFileSync(args["node-summary"], "utf8")) : undefined;
-const sampledSummary = args["sampled-summary"] ? JSON.parse(readFileSync(args["sampled-summary"], "utf8")) : undefined;
+const summary: SampleSummary | undefined = args.summary ? JSON.parse(readFileSync(args.summary, "utf8")) : undefined;
+const nodeSummary: NodeSummary | undefined = args["node-summary"] ? JSON.parse(readFileSync(args["node-summary"], "utf8")) : undefined;
+const sampledSummary: NodeSummary | undefined = args["sampled-summary"] ? JSON.parse(readFileSync(args["sampled-summary"], "utf8")) : undefined;
 const services = summary ? [...new Set(summary.pages.map(p => p.service))] : undefined;
 const serviceRegex = services ? services.join("|") : ".+";
 const fromMs = summary ? Date.parse(summary.startedAt) - 60_000 : Date.now() - 30 * 60_000;
@@ -82,46 +333,47 @@ const toMs = summary ? Math.min(Date.now(), Date.parse(summary.endedAt) + 30_000
 const auth = `Basic ${Buffer.from(`${args.user}:${args.password}`).toString("base64")}`;
 
 let failures = 0;
-const results = [];
-function check(ok, message, detail) {
+const results: { ok: unknown; message: string }[] = [];
+function check(ok: unknown, message: string, detail?: string) {
     results.push({ ok, message });
     if (!ok) failures++;
     console.log(`${ok ? "  ok  " : "  FAIL"} ${message}${detail ? `\n         ${detail}` : ""}`);
 }
-function info(message) {
+function info(message: string) {
     console.log(`  info ${message}`);
 }
-function section(title) {
+function section(title: string) {
     console.log(`\n== ${title}`);
 }
 
-async function getJson(url, init = {}) {
+/** The body is the parsed JSON, or the text when the reply is not JSON. The caller gives the type of the body that it expects. */
+async function getJson<T>(url: string | URL, init: RequestInit = {}): Promise<{ status: number; body: T; headers: Headers }> {
     const response = await fetch(url, init);
     const text = await response.text();
     try {
         return { status : response.status, body : JSON.parse(text), headers : response.headers };
     } catch {
-        return { status : response.status, body : text, headers : response.headers };
+        return { status : response.status, body : text as unknown as T, headers : response.headers };
     }
 }
 
-async function promQuery(query, time = Date.now() / 1000) {
+async function promQuery(query: string, time = Date.now() / 1000): Promise<PromSeries[]> {
     const url = new URL(`${args.mimir}/prometheus/api/v1/query`);
     url.searchParams.set("query", query);
     url.searchParams.set("time", String(time));
-    const { body } = await getJson(url);
+    const { body } = await getJson<PromQueryReply>(url);
     if (body.status !== "success") throw new Error(`${query}: ${JSON.stringify(body)}`);
     return body.data.result;
 }
 
-async function lokiGet(path, params) {
+async function lokiGet<T>(path: string, params: Record<string, string>): Promise<T> {
     const url = new URL(`${args.loki}${path}`);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-    const { body } = await getJson(url, { headers : { "X-Loki-Response-Encoding-Flags" : "categorize-labels" } });
+    const { body } = await getJson<T>(url, { headers : { "X-Loki-Response-Encoding-Flags" : "categorize-labels" } });
     return body;
 }
 
-const nanos = (ms) => `${BigInt(Math.floor(ms)) * 1_000_000n}`;
+const nanos = (ms: number) => `${BigInt(Math.floor(ms)) * 1_000_000n}`;
 
 // ---------------------------------------------------------------------------
 
@@ -133,7 +385,7 @@ async function readiness() {
         ["Loki", `${args.loki}/ready`, "ready"],
         ["Tempo", `${args.tempo}/ready`, "ready"],
         ["Grafana", `${args.grafana}/api/health`, "ok"],
-    ]) {
+    ] as [string, string, string][]) {
         try {
             const response = await fetch(url);
             const text = await response.text();
@@ -146,7 +398,7 @@ async function readiness() {
 
 async function cors() {
     section("CORS of the OTLP/HTTP receiver");
-    const preflight = (origin, path) => fetch(`${args.otlp}${path}`, {
+    const preflight = (origin: string, path: string) => fetch(`${args.otlp}${path}`, {
         method : "OPTIONS",
         headers : { Origin : origin, "Access-Control-Request-Method" : "POST", "Access-Control-Request-Headers" : "content-type" },
     });
@@ -173,7 +425,7 @@ async function mimirMetrics() {
     seriesUrl.searchParams.set("match[]", `{__name__=~"lag_.+", ${sampleServices}}`);
     seriesUrl.searchParams.set("start", String(fromMs / 1000));
     seriesUrl.searchParams.set("end", String(Date.now() / 1000));
-    const names = new Set(((await getJson(seriesUrl)).body.data ?? []).map(s => s.__name__));
+    const names = new Set(((await getJson<PromSeriesReply>(seriesUrl)).body.data ?? []).map(s => s.__name__));
     for (const metric of METRICS) {
         const series = await promQuery(`last_over_time(${metric.name}{${sampleServices}}[${window}])`);
         const native = series.filter(s => s.histogram).length;
@@ -198,7 +450,7 @@ async function mimirMetrics() {
             `instance label = service.instance.id for all ${expected.length} page loads of the summary`,
             expected.filter(id => !instances.has(id)).join(", "));
     } else {
-        check(instances.size > 0 && [...instances].every(i => /^[0-9a-f-]{36}$/.test(i)), `instance labels are UUIDs (${instances.size})`);
+        check(instances.size > 0 && [...instances].every(i => /^[0-9a-f-]{36}$/.test(i ?? "")), `instance labels are UUIDs (${instances.size})`);
     }
     const labels = drift[0] ? Object.keys(drift[0].metric).sort() : [];
     info(`labels of lag_drift_histogram: ${labels.join(", ")}`);
@@ -219,7 +471,7 @@ async function mimirMetrics() {
     }
     const targetInfo = await promQuery(`target_info{job=~"${serviceRegex}"}`);
     info(`target_info series of the sample services: ${targetInfo.length}; labels: ${targetInfo[0] ? Object.keys(targetInfo[0].metric).sort().join(", ") : "none"}`);
-    const metadata = await getJson(`${args.mimir}/prometheus/api/v1/metadata?metric=lag_drift_histogram`);
+    const metadata = await getJson<PromMetadataReply>(`${args.mimir}/prometheus/api/v1/metadata?metric=lag_drift_histogram`);
     info(`metadata of lag_drift_histogram: ${JSON.stringify(metadata.body.data?.lag_drift_histogram?.map(m => ({ type : m.type, unit : m.unit })))}`);
 
     // Rejected samples
@@ -230,7 +482,7 @@ async function mimirMetrics() {
 
 async function recordingRules() {
     section("Mimir ruler: recording rules");
-    const { body } = await getJson(`${args.mimir}/prometheus/api/v1/rules`);
+    const { body } = await getJson<PromRulesReply>(`${args.mimir}/prometheus/api/v1/rules`);
     const rules = (body.data?.groups ?? []).flatMap(g => g.rules.map(r => ({ ...r, group : g.name })));
     check(rules.length > 0, `${rules.length} recording rules are loaded`);
     for (const rule of rules) {
@@ -244,11 +496,11 @@ async function lokiEvents() {
     section("Loki: labels, events and the worker path");
     const start = nanos(fromMs);
     const end = nanos(Date.now());
-    const series = await lokiGet("/loki/api/v1/series", { "match[]" : `{service_name=~"${serviceRegex}"}`, start, end });
+    const series = await lokiGet<LokiSeriesReply>("/loki/api/v1/series", { "match[]" : `{service_name=~"${serviceRegex}"}`, start, end });
     const indexLabels = new Set((series.data ?? []).flatMap(s => Object.keys(s)));
     check([...indexLabels].every(l => l === "service_name" || l === "event_name"),
         `index labels of the sample streams: ${[...indexLabels].sort().join(", ")}`);
-    const eventNames = await lokiGet("/loki/api/v1/label/event_name/values", { start, end, query : `{service_name=~"${serviceRegex}"}` });
+    const eventNames = await lokiGet<LokiValuesReply>("/loki/api/v1/label/event_name/values", { start, end, query : `{service_name=~"${serviceRegex}"}` });
     for (const event of EVENTS) {
         check((eventNames.data ?? []).includes(event.name), `event ${event.name} is in Loki`);
     }
@@ -258,8 +510,8 @@ async function lokiEvents() {
     // still be in the batch of Alloy when this check starts. Thus it waits up to 30 s for them.
     if (summary) {
         const rangeS = Math.ceil((toMs - fromMs) / 1000);
-        const storedCount = async (name) => {
-            const result = await lokiGet("/loki/api/v1/query", {
+        const storedCount = async (name: string) => {
+            const result = await lokiGet<LokiInstantReply>("/loki/api/v1/query", {
                 query : `sum(count_over_time({service_name=~"${serviceRegex}", event_name="${name}"}[${rangeS}s]))`,
                 time : String(toMs / 1000),
             });
@@ -279,7 +531,7 @@ async function lokiEvents() {
 
     // Structured metadata of one event of each name
     for (const event of EVENTS) {
-        const result = await lokiGet("/loki/api/v1/query_range", {
+        const result = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", {
             query : `{service_name=~"${serviceRegex}", event_name="${event.name}"}`, start, end, limit : "1",
         });
         const entry = result.data?.result?.[0]?.values?.[0];
@@ -294,7 +546,7 @@ async function lokiEvents() {
     }
 
     // The worker path: a JSON body from encodeOtlpLogs, posted with fetch keepalive
-    const worker = await lokiGet("/loki/api/v1/query_range", {
+    const worker = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", {
         query : `{service_name=~"${serviceRegex}", event_name="lag.main_thread.hang"} | scope_name="@mark1russell7/lag/worker"`, start, end, limit : "20",
     });
     const workerEntries = (worker.data?.result ?? []).flatMap(s => s.values);
@@ -309,7 +561,7 @@ async function lokiEvents() {
         }
     }
     // Plain app logs have no event_name label
-    const plain = await lokiGet("/loki/api/v1/query_range", { query : `{service_name=~"${serviceRegex}", event_name=""}`, start, end, limit : "5" });
+    const plain = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", { query : `{service_name=~"${serviceRegex}", event_name=""}`, start, end, limit : "5" });
     const plainEntries = (plain.data?.result ?? []).flatMap(s => s.values);
     check(plainEntries.length > 0, `app logs without an event name stay in streams without event_name: ${plainEntries.length} lines, for example "${plainEntries[0]?.[1]}"`);
 }
@@ -323,14 +575,14 @@ async function longCallbacks() {
     const window = `${Math.ceil((Date.now() - fromMs) / 60_000) + 1}m`;
     const series = await promQuery(`count by (source_kind) (last_over_time(lag_long_callback_duration_histogram{service_name=~"${serviceRegex}"}[${window}]))`);
     const kinds = series.map(s => s.metric.source_kind).sort();
-    check(kinds.length > 0 && kinds.every(kind => CALLBACK_SOURCE_KINDS.includes(kind)),
+    check(kinds.length > 0 && kinds.every(kind => CALLBACK_SOURCE_KINDS.includes(kind ?? "")),
         `lag_long_callback_duration_histogram: source_kind ${kinds.join(", ") || "none"}, each one of the closed set`);
 
-    const result = await lokiGet("/loki/api/v1/query_range", {
+    const result = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", {
         query : `{service_name=~"${serviceRegex}", event_name="lag.long_callback"}`, start : nanos(fromMs), end : nanos(Date.now()), limit : "1000",
     });
     const metadata = (result.data?.result ?? []).flatMap(s => s.values).map(v => v[2]?.structuredMetadata ?? {});
-    const wrong = metadata.filter(m => !m.callback_name || !m.callback_source || !CALLBACK_SOURCE_KINDS.includes(m.source_kind) || !(Number(m.duration_ms) >= 50));
+    const wrong = metadata.filter(m => !m.callback_name || !m.callback_source || !CALLBACK_SOURCE_KINDS.includes(m.source_kind ?? "") || !(Number(m.duration_ms) >= 50));
     check(metadata.length > 0 && wrong.length === 0,
         `lag.long_callback: ${metadata.length} events, each with a callback name, a source, a source kind of the set and 50 ms or more`,
         wrong.length > 0 ? JSON.stringify(wrong[0]) : undefined);
@@ -343,19 +595,19 @@ async function longCallbacks() {
 // ---------------------------------------------------------------------------
 
 /** Tempo gives the IDs in base64, the protobuf JSON form. A hexadecimal ID stays as it is. */
-function hexId(id) {
+function hexId(id: string) {
     return /^(?:[0-9a-f]{16}|[0-9a-f]{32})$/.test(id) ? id : Buffer.from(id, "base64").toString("hex");
 }
 
 /** OTLP JSON attributes as an object. */
-function attributeMap(list = []) {
-    const valueOf = (v) => v.stringValue ?? (v.intValue !== undefined ? Number(v.intValue) : v.doubleValue ?? v.boolValue);
+function attributeMap(list: OtlpAttribute[] = []): Attributes {
+    const valueOf = (v: OtlpValue): AttributeValue => v.stringValue ?? (v.intValue !== undefined ? Number(v.intValue) : v.doubleValue ?? v.boolValue);
     return Object.fromEntries(list.map(a => [a.key, valueOf(a.value ?? {})]));
 }
 
 /** The spans of a trace from the Tempo API. The list is empty when Tempo does not have the trace. */
-async function tempoSpans(traceId) {
-    const { status, body } = await getJson(`${args.tempo}/api/v2/traces/${traceId}`);
+async function tempoSpans(traceId: string): Promise<TempoSpan[]> {
+    const { status, body } = await getJson<TempoTraceReply | string>(`${args.tempo}/api/v2/traces/${traceId}`);
     if (status !== 200 || typeof body !== "object") return [];
     return (body.trace?.resourceSpans ?? body.batches ?? []).flatMap(rs => {
         const resource = attributeMap(rs.resource?.attributes);
@@ -377,10 +629,10 @@ async function tempoSpans(traceId) {
  * The attribute problems of a span: a catalog attribute that is missing, or
  * an attribute that is not in the catalog. otel-ts adds session.id.
  */
-function spanAttributeProblems(span) {
-    const definition = SPANS.find(s => s.name === span.name);
+function spanAttributeProblems(span: TempoSpan): string[] {
+    const definition = SPAN_DEFS.find(s => s.name === span.name);
     if (!definition) return [`${span.name} is not in the span catalog`];
-    const permitted = (key) => key === "session.id" || definition.attributes.some(a => a.endsWith("*") ? key.startsWith(a.slice(0, -1)) : a === key);
+    const permitted = (key: string) => key === "session.id" || definition.attributes.some(a => a.endsWith("*") ? key.startsWith(a.slice(0, -1)) : a === key);
     const required = definition.attributes.filter(a => !a.endsWith("*") && !(definition.optional ?? []).includes(a));
     return [
         ...required.filter(a => !(a in span.attributes)).map(a => `${span.name}: ${a} is missing`),
@@ -388,12 +640,12 @@ function spanAttributeProblems(span) {
     ];
 }
 
-const countByName = (spans) => {
-    const result = {};
+const countByName = (spans: TempoSpan[]) => {
+    const result: SpanCounts = {};
     for (const span of spans) result[span.name] = (result[span.name] ?? 0) + 1;
     return result;
 };
-const sortedJson = (object) => JSON.stringify(Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b))));
+const sortedJson = (object: SpanCounts) => JSON.stringify(Object.fromEntries(Object.entries(object).sort(([a], [b]) => a.localeCompare(b))));
 
 /**
  * The problems of the trace of one page view: the trace must have one root,
@@ -401,8 +653,11 @@ const sortedJson = (object) => JSON.stringify(Object.fromEntries(Object.entries(
  * other span must have the root as its parent, and the trace must have the
  * spans of the summary.
  */
-function traceProblems(spans, { spanId, viewId, instanceId, expected }) {
-    const problems = [];
+function traceProblems(
+    spans: TempoSpan[],
+    { spanId, viewId, instanceId, expected }: { spanId: string; viewId: string; instanceId: string; expected: SpanCounts },
+): string[] {
+    const problems: string[] = [];
     const roots = spans.filter(s => !s.parentSpanId);
     const root = roots.length === 1 ? roots[0] : undefined;
     if (!root || root.name !== "lag.page_view") problems.push(`roots: ${roots.map(r => r.name).join(", ") || "none"}`);
@@ -431,7 +686,7 @@ async function tempoTraces() {
     // The spans of the last views (they end at the close of their page) can still be in the batch of Alloy.
     // Thus the check waits up to 30 s for them.
     const deadline = Date.now() + 30_000;
-    const fetchTrace = async (traceId, count) => {
+    const fetchTrace = async (traceId: string, count: number) => {
         let spans = await tempoSpans(traceId);
         while (spans.length < count && Date.now() < deadline) {
             await new Promise(resolve => setTimeout(resolve, 2_000));
@@ -439,8 +694,8 @@ async function tempoTraces() {
         }
         return spans;
     };
-    const total = (counts) => Object.values(counts).reduce((a, b) => a + b, 0);
-    const describe = (counts) => Object.entries(counts).map(([name, n]) => `${n} ${name}`).join(", ") || "no other spans";
+    const total = (counts: SpanCounts) => Object.values(counts).reduce((a, b) => a + b, 0);
+    const describe = (counts: SpanCounts) => Object.entries(counts).map(([name, n]) => `${n} ${name}`).join(", ") || "no other spans";
 
     for (const page of summary.pages) {
         for (const [index, view] of page.views.entries()) {
@@ -471,10 +726,10 @@ async function tempoTraces() {
     }
 
     // The start event of each view has the identity of the span of the view
-    const result = await lokiGet("/loki/api/v1/query_range", {
+    const result = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", {
         query : `{service_name=~"${serviceRegex}", event_name="lag.page_view.start"}`, start : nanos(fromMs), end : nanos(Date.now()), limit : "1000",
     });
-    const metadata = new Map((result.data?.result ?? []).flatMap(s => s.values).map(v => v[2]?.structuredMetadata ?? {}).map(m => [m.lag_page_view_id, m]));
+    const metadata = new Map((result.data?.result ?? []).flatMap(s => s.values).map(v => v[2]?.structuredMetadata ?? {}).map((m): [string | undefined, Labels] => [m.lag_page_view_id, m]));
     const views = summary.pages.flatMap(p => p.views);
     const linked = views.filter(v => metadata.get(v.id)?.lag_page_view_trace_id === v.traceId && metadata.get(v.id)?.lag_page_view_span_id === v.spanId);
     check(linked.length === views.length,
@@ -485,7 +740,7 @@ async function tempoTraces() {
 // Grafana: the dashboard and every panel query
 // ---------------------------------------------------------------------------
 
-function substitute(expr) {
+function substitute(expr: string) {
     return expr
         .replaceAll("$service_name", serviceRegex)
         .replaceAll("$navigation_type", ".+")
@@ -494,14 +749,14 @@ function substitute(expr) {
 }
 
 /** This function tells if each query of a panel has a frame with data. */
-function allHaveData(response, queries) {
+function allHaveData(response: { body: DsReply }, queries: PanelQuery[]) {
     return queries.every(query => {
         const result = response.body?.results?.[query.refId];
         return !result?.error && (result?.frames ?? []).some(frameHasData);
     });
 }
 
-function frameHasData(frame) {
+function frameHasData(frame: DsFrame): boolean {
     const values = frame.data?.values ?? [];
     const fields = frame.schema?.fields ?? [];
     if (values.length === 0) return false;
@@ -513,7 +768,7 @@ function frameHasData(frame) {
 async function grafanaDashboard() {
     section(`Grafana: dashboard ${args.dashboard}`);
     const headers = { Authorization : auth, "Content-Type" : "application/json" };
-    const { status, body } = await getJson(`${args.grafana}/api/dashboards/uid/${args.dashboard}`, { headers });
+    const { status, body } = await getJson<DashboardReply>(`${args.grafana}/api/dashboards/uid/${args.dashboard}`, { headers });
     check(status === 200, `GET /api/dashboards/uid/${args.dashboard}: HTTP ${status}`);
     if (status !== 200) return;
     const dashboard = body.dashboard;
@@ -526,22 +781,22 @@ async function grafanaDashboard() {
         const match = /label_values\((.+),\s*(\w+)\)$/.exec(query);
         if (!match) continue;
         const url = new URL(`${args.grafana}/api/datasources/proxy/uid/${variable.datasource.uid}/api/v1/label/${match[2]}/values`);
-        url.searchParams.set("match[]", match[1]);
+        url.searchParams.set("match[]", match[1] ?? "");
         url.searchParams.set("start", String(Math.floor(fromMs / 1000)));
-        const values = await getJson(url, { headers });
-        check(values.status === 200 && values.body.data?.length > 0, `variable $${variable.name}: ${JSON.stringify(values.body.data)}`);
+        const values = await getJson<LokiValuesReply>(url, { headers });
+        check(values.status === 200 && (values.body.data?.length ?? 0) > 0, `variable $${variable.name}: ${JSON.stringify(values.body.data)}`);
     }
 
     let current = "";
-    const rows = [];
+    const rows: PanelRow[] = [];
     const dashboardStart = Date.now();
-    let recordedDeadline;
+    let recordedDeadline: number | undefined;
     for (const panel of dashboard.panels) {
         if (panel.type === "row") {
             current = panel.title;
             continue;
         }
-        const queries = panel.targets.map(t => {
+        const queries = panel.targets.map((t): PanelQuery => {
             const datasource = t.datasource ?? panel.datasource;
             // A TraceQL search: the same query fields as the Tempo query editor
             if (datasource?.type === "tempo") {
@@ -559,7 +814,7 @@ async function grafanaDashboard() {
                 maxDataPoints : 300,
             };
         });
-        const read = (to) => getJson(`${args.grafana}/api/ds/query`, {
+        const read = (to: number) => getJson<DsReply>(`${args.grafana}/api/ds/query`, {
             method : "POST",
             headers,
             body : JSON.stringify({ queries, from : String(fromMs), to : String(to) }),
@@ -589,7 +844,7 @@ async function grafanaDashboard() {
     // Each annotation layer finds events, and each event line has the fields of its templates
     for (const layer of dashboard.annotations.list.filter(a => !a.builtIn)) {
         const query = { refId : "Anno", datasource : layer.datasource, expr : substitute(layer.target.expr), queryType : "range", maxLines : 100 };
-        const response = await getJson(`${args.grafana}/api/ds/query`, {
+        const response = await getJson<DsReply>(`${args.grafana}/api/ds/query`, {
             method : "POST",
             headers,
             body : JSON.stringify({ queries : [query], from : String(fromMs), to : String(toMs) }),
@@ -604,16 +859,16 @@ async function grafanaDashboard() {
 }
 
 /** Grafana reads the traces from Tempo, and the links from the events to the traces are in place. */
-async function grafanaTraceLinks(dashboard, headers) {
+async function grafanaTraceLinks(dashboard: Dashboard, headers: Record<string, string>) {
     section("Grafana: the traces and the links to them");
     // A trace by its ID, as Explore and the trace links read it (the query type traceId of the backend)
-    const samples = summary ? [
-        ...summary.pages.slice(0, 2).map(page => ({ label : `page ${page.index}, first view`, traceId : page.views[0].traceId, spans : page.views[0].spans })),
+    const samples: { label: string; traceId: string; spans: SpanCounts }[] = summary ? [
+        ...summary.pages.slice(0, 2).map(page => ({ label : `page ${page.index}, first view`, traceId : first(page.views, `page ${page.index}`).traceId, spans : first(page.views, `page ${page.index}`).spans })),
         ...(summary.abandonedHangs ?? []).map(hang => ({ label : "abandoned hang", traceId : hang.traceId, spans : hang.spans })),
     ] : [];
     for (const sample of samples) {
         const expected = 1 + Object.values(sample.spans).reduce((a, b) => a + b, 0);
-        const response = await getJson(`${args.grafana}/api/ds/query`, {
+        const response = await getJson<DsReply>(`${args.grafana}/api/ds/query`, {
             method : "POST",
             headers,
             body : JSON.stringify({ queries : [{ refId : "T", datasource : { type : "tempo", uid : "tempo" }, queryType : "traceId", query : sample.traceId }], from : String(fromMs), to : String(toMs) }),
@@ -624,7 +879,7 @@ async function grafanaTraceLinks(dashboard, headers) {
     }
 
     // Explore shows a link to the trace on each lag.page_view.start event
-    const loki = await getJson(`${args.grafana}/api/datasources/uid/loki`, { headers });
+    const loki = await getJson<DatasourceReply>(`${args.grafana}/api/datasources/uid/loki`, { headers });
     const field = loki.body?.jsonData?.derivedFields?.find(f => f.matcherType === "label" && f.matcherRegex === "lag_page_view_trace_id");
     check(field?.datasourceUid === "tempo", `the Loki datasource has a derived field from lag_page_view_trace_id to Tempo: ${JSON.stringify(field)}`);
 
@@ -642,7 +897,7 @@ async function grafanaTraceLinks(dashboard, headers) {
 // ---------------------------------------------------------------------------
 
 /** Poll `read` until `done` holds for its value, or until `ms` ends. It gives the last value. */
-async function poll(read, done, ms) {
+async function poll<T>(read: () => Promise<T>, done: (value: T) => boolean, ms: number): Promise<T> {
     const deadline = Date.now() + ms;
     let value = await read();
     while (!done(value) && Date.now() < deadline) {
@@ -652,7 +907,7 @@ async function poll(read, done, ms) {
     return value;
 }
 
-async function nodeService(headers) {
+async function nodeService(headers: Record<string, string>, nodeSummary: NodeSummary) {
     const service = nodeSummary.service;
     section(`The Node service ${service}: traces, logs, span metrics and exemplars`);
     const start = nanos(Date.parse(nodeSummary.startedAt) - 60_000);
@@ -660,7 +915,7 @@ async function nodeService(headers) {
     const traceIds = new Set(nodeSummary.traces.map(t => t.traceId));
 
     // Tempo: each trace, with the server span and the query span, in the service
-    let incomplete = [];
+    let incomplete: string[] = [];
     for (const sent of nodeSummary.traces) {
         const spans = await poll(() => tempoSpans(sent.traceId), list => list.length >= 2, 30_000);
         const server = spans.find(span => span.spanId === sent.spanId);
@@ -671,18 +926,18 @@ async function nodeService(headers) {
         incomplete.length ? `not complete: ${incomplete.join(", ")}` : undefined);
 
     // Loki: each line has the trace ID and the span ID of its request (the link from a log line to its trace)
-    const entriesOf = (result) => (result.data?.result ?? []).flatMap(stream => stream.values);
-    const read = () => lokiGet("/loki/api/v1/query_range", { query : `{service_name="${service}"}`, start, end, limit : "500" });
+    const entriesOf = (result: LokiRangeReply) => (result.data?.result ?? []).flatMap(stream => stream.values);
+    const read = () => lokiGet<LokiRangeReply>("/loki/api/v1/query_range", { query : `{service_name="${service}"}`, start, end, limit : "500" });
     const entries = entriesOf(await poll(read, result => entriesOf(result).length >= nodeSummary.traces.length, 60_000));
-    incomplete = nodeSummary.traces.filter(sent => !entries.some(([, line, meta]) =>
+    const unmatched = nodeSummary.traces.filter(sent => !entries.some(([, line, meta]) =>
         line === sent.line && meta?.structuredMetadata?.trace_id === sent.traceId && meta?.structuredMetadata?.span_id === sent.spanId));
-    check(incomplete.length === 0, `Loki has the ${nodeSummary.traces.length} log lines of ${service}, each with the trace_id and the span_id of its request`,
-        incomplete.length ? `missing or without the ids: ${incomplete.map(t => t.line).join(", ")}; for example ${JSON.stringify(entries[0])}` : undefined);
-    const lookup = await lokiGet("/loki/api/v1/query_range", { query : `{service_name="${service}"} | trace_id="${nodeSummary.traces[0].traceId}"`, start, end, limit : "10" });
+    check(unmatched.length === 0, `Loki has the ${nodeSummary.traces.length} log lines of ${service}, each with the trace_id and the span_id of its request`,
+        unmatched.length ? `missing or without the ids: ${unmatched.map(t => t.line).join(", ")}; for example ${JSON.stringify(entries[0])}` : undefined);
+    const lookup = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", { query : `{service_name="${service}"} | trace_id="${first(nodeSummary.traces, service).traceId}"`, start, end, limit : "10" });
     check(entriesOf(lookup).length === 1, `LogQL finds the line of one trace with | trace_id="...": ${entriesOf(lookup).length} line`);
 
     // Mimir: the span metrics of Alloy, with exemplars that have the trace IDs (the link from a metric to its traces)
-    const total = (result) => Number(result[0]?.value?.[1] ?? 0);
+    const total = (result: PromSeries[]) => Number(result[0]?.value?.[1] ?? 0);
     const calls = await poll(() => promQuery(`sum(traces_spanmetrics_calls_total{service="${service}"})`), result => total(result) > 0, 120_000);
     check(total(calls) > 0, `Mimir has the span metrics of Alloy for ${service}: traces_spanmetrics_calls_total = ${total(calls)}`);
     // The metrics generator of Tempo labelled its series with source="tempo". Alloy counts before its tail sampler, Tempo after it.
@@ -691,7 +946,7 @@ async function nodeService(headers) {
     const labels = await promQuery(`traces_spanmetrics_calls_total{service="${service}"}`);
     const perPageLoad = labels.filter(series => series.metric?.instance !== undefined);
     check(labels.length > 0 && perPageLoad.length === 0, `the span metrics of ${service} have no instance label: ${labels.length} series, ${perPageLoad.length} with an instance`,
-        perPageLoad.length ? JSON.stringify(perPageLoad[0].metric) : undefined);
+        perPageLoad.length ? JSON.stringify(perPageLoad[0]?.metric) : undefined);
     const errors = await promQuery(`sum(traces_spanmetrics_calls_total{service="${service}", status_code="STATUS_CODE_ERROR"})`);
     check(total(errors) > 0, `the span metrics count the failed request: ${total(errors)} calls with STATUS_CODE_ERROR`);
     const exemplarsOf = async () => {
@@ -699,11 +954,11 @@ async function nodeService(headers) {
         url.searchParams.set("query", `traces_spanmetrics_latency_bucket{service="${service}"}`);
         url.searchParams.set("start", String(Date.parse(nodeSummary.startedAt) / 1000 - 60));
         url.searchParams.set("end", String(Date.now() / 1000 + 60));
-        const { body } = await getJson(url);
+        const { body } = await getJson<PromExemplarsReply>(url);
         return (Array.isArray(body?.data) ? body.data : []).flatMap(series => series.exemplars ?? []);
     };
     const exemplars = await poll(exemplarsOf, list => list.length > 0, 60_000);
-    const linked = exemplars.filter(e => traceIds.has(e.labels?.traceID ?? e.labels?.trace_id));
+    const linked = exemplars.filter(e => traceIds.has(e.labels?.traceID ?? e.labels?.trace_id ?? ""));
     check(linked.length > 0, `Mimir keeps the exemplars of the span metrics: ${exemplars.length} exemplars, ${linked.length} with a trace ID of the sample`,
         exemplars.length ? `for example ${JSON.stringify(exemplars[0])}` : "max_global_exemplars_per_user must be above 0 (config/mimir/mimir.yaml)");
 
@@ -712,31 +967,31 @@ async function nodeService(headers) {
     check(total(counter) === nodeSummary.requests, `Mimir has the counter sample_node_requests of ${service}: ${total(counter)} of ${nodeSummary.requests}`);
 
     // Grafana: a log line opens its trace, and a span opens the logs of its trace
-    const loki = await getJson(`${args.grafana}/api/datasources/uid/loki`, { headers });
+    const loki = await getJson<DatasourceReply>(`${args.grafana}/api/datasources/uid/loki`, { headers });
     const field = loki.body?.jsonData?.derivedFields?.find(f => f.matcherType === "label" && f.matcherRegex === "trace_id");
     check(field?.datasourceUid === "tempo", `the Loki datasource has a derived field from trace_id to Tempo: ${JSON.stringify(field)}`);
-    const tempo = await getJson(`${args.grafana}/api/datasources/uid/tempo`, { headers });
+    const tempo = await getJson<DatasourceReply>(`${args.grafana}/api/datasources/uid/tempo`, { headers });
     const logsQuery = tempo.body?.jsonData?.tracesToLogsV2?.query ?? "";
     check(logsQuery.includes("trace_id=") && logsQuery.includes("service_instance_id="), `"Logs for this span" finds the lines of the trace and the lag events of the page load: ${logsQuery}`);
     // The query as Grafana fills it for a span of the sample, which has no service.instance.id: Loki must parse it, and it gives only the line of the trace
-    const sent = nodeSummary.traces[0];
+    const sent = first(nodeSummary.traces, service);
     const filled = logsQuery
         .replaceAll('${__span.tags["service.name"]}', service)
         .replaceAll("${__trace.traceId}", sent.traceId)
         .replaceAll('${__span.tags["service.instance.id"]}', "");
-    const forSpan = await lokiGet("/loki/api/v1/query_range", { query : filled, start, end, limit : "10" });
+    const forSpan = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", { query : filled, start, end, limit : "10" });
     const lines = entriesOf(forSpan).map(([, line]) => line);
     check(forSpan.status === "success" && lines.length === 1 && lines[0] === sent.line, `"Logs for this span" of a span of ${service} gives only the line of its trace: ${JSON.stringify(lines)}`,
         forSpan.status === "success" ? undefined : JSON.stringify(forSpan));
 }
 
 /** The checks of a Node sample sent with the tail sampler at TRACE_SAMPLE_PERCENT=0 */
-async function sampledService() {
+async function sampledService(sampledSummary: NodeSummary) {
     const service = sampledSummary.service;
     const failed = sampledSummary.traces.filter(t => t.failed);
     const others = sampledSummary.traces.filter(t => !t.failed);
     section(`The tail sampler of Alloy at TRACE_SAMPLE_PERCENT=0: ${service}`);
-    const total = (result) => Number(result[0]?.value?.[1] ?? 0);
+    const total = (result: PromSeries[]) => Number(result[0]?.value?.[1] ?? 0);
 
     // The span metrics count each request, also the requests of the traces that the sampler drops
     const requests = `sum(traces_spanmetrics_calls_total{service="${service}", span_name="GET /orders"})`;
@@ -767,10 +1022,10 @@ async function sampledService() {
 // Optional: compare the catalog copy with the TypeScript catalog
 // ---------------------------------------------------------------------------
 
-function compareCatalog(path) {
+function compareCatalog(path: string) {
     section(`Catalog copy against ${path}`);
     const source = readFileSync(path, "utf8");
-    const found = [];
+    const found: { name: string; kind: string; unit: string; keys: string[] }[] = [];
     const re = /metric\(\s*"(\w+)",\s*"(\w+)",\s*"([^"]*)",/g;
     let m;
     while ((m = re.exec(source)) !== null) {
@@ -788,8 +1043,8 @@ function compareCatalog(path) {
         // Without string literals, the attribute object is the last {...} of the call.
         const call = source.slice(re.lastIndex, i).replace(/"(?:[^"\\]|\\.)*"/g, '""');
         const objectStart = call.lastIndexOf("{");
-        const keys = objectStart >= 0 ? [...call.slice(objectStart).matchAll(/(\w+)\s*:/g)].map(k => k[1]) : [];
-        found.push({ name : m[1], kind : m[2], unit : m[3], keys : keys.sort() });
+        const keys = objectStart >= 0 ? [...call.slice(objectStart).matchAll(/(\w+)\s*:/g)].map(k => k[1] ?? "") : [];
+        found.push({ name : m[1] ?? "", kind : m[2] ?? "", unit : m[3] ?? "", keys : keys.sort() });
     }
     for (const metric of METRICS) {
         const ts = found.find(f => f.name === metric.name);
@@ -798,15 +1053,15 @@ function compareCatalog(path) {
             `${metric.name}: ${ts ? `${ts.kind} ${ts.unit} [${ts.keys.join(", ")}]` : "missing in the TypeScript catalog"}`);
     }
     for (const ts of found.filter(f => !METRICS.some(m => m.name === f.name))) {
-        check(false, `${ts.name} is in the TypeScript catalog but not in scripts/lib/lag-catalog.mjs`);
+        check(false, `${ts.name} is in the TypeScript catalog but not in scripts/lib/lag-catalog.ts`);
     }
     // Events and spans can have the same name: the spans are in the part from `export const SPANS`.
     const spansAt = source.indexOf("export const SPANS");
     const eventSource = spansAt >= 0 ? source.slice(0, spansAt) : source;
     const spanSource = spansAt >= 0 ? source.slice(spansAt) : "";
-    const attributesOf = (text, name) => {
+    const attributesOf = (text: string, name: string): string[] | undefined => {
         const block = new RegExp(`name\\s*:\\s*"${name.replaceAll(".", "\\.")}"[\\s\\S]*?attributes\\s*:\\s*\\[([\\s\\S]*?)\\]`).exec(text);
-        return block ? [...block[1].matchAll(/"([^"]+)"/g)].map(a => a[1]) : undefined;
+        return block ? [...(block[1] ?? "").matchAll(/"([^"]+)"/g)].map(a => a[1] ?? "") : undefined;
     };
     for (const event of EVENTS) {
         const attributes = attributesOf(eventSource, event.name);
@@ -819,7 +1074,7 @@ function compareCatalog(path) {
         check(attributes && JSON.stringify(attributes) === JSON.stringify(span.attributes), `span ${span.name}: [${(attributes ?? []).join(", ")}]`);
     }
     for (const name of spanNames.filter(n => !SPANS.some(s => s.name === n))) {
-        check(false, `span ${name} is in the TypeScript catalog but not in scripts/lib/lag-catalog.mjs`);
+        check(false, `span ${name} is in the TypeScript catalog but not in scripts/lib/lag-catalog.ts`);
     }
 }
 
@@ -828,7 +1083,7 @@ function compareCatalog(path) {
 if (sampledSummary) {
     // A second run, after the first one, with Alloy at TRACE_SAMPLE_PERCENT=0
     await readiness();
-    await sampledService();
+    await sampledService(sampledSummary);
 } else {
     if (args.catalog) compareCatalog(args.catalog);
     await readiness();
@@ -839,7 +1094,7 @@ if (sampledSummary) {
     await longCallbacks();
     await tempoTraces();
     await grafanaDashboard();
-    if (nodeSummary) await nodeService({ Authorization : auth });
+    if (nodeSummary) await nodeService({ Authorization : auth }, nodeSummary);
 }
 
 console.log(`\n${failures === 0 ? "All checks passed" : `${failures} checks failed`} (${results.length} checks).`);
