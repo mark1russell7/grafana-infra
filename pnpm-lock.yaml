@@ -74,7 +74,7 @@ importers:
     devDependencies:
       '@mark1russell7/cue':
         specifier: ^2.0.0
-        version: 2.1.5
+        version: 2.1.6
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.12
@@ -83,10 +83,10 @@ importers:
         version: 7.1.2
       vite:
         specifier: ^8.3.5
-        version: 8.4.4(@types/node@26.6.12)(yaml@2.9.1)
+        version: 8.4.5(@types/node@26.6.12)(yaml@2.9.1)
       vitest:
         specifier: ^5.0.3
-        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12)(yaml@2.9.1))
       yaml:
         specifier: ^2.8.0
         version: 2.9.1
@@ -145,8 +145,8 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mark1russell7/cue@2.1.5':
-    resolution: {integrity: sha512-mmlHp9mw0YL7NCwF0bZclVclRkycDL7+hPTPyOqvKDjLz5U1ebSKlxb5VMKm5RMZyjGxwzEQdyJ+I15XaP63kQ==}
+  '@mark1russell7/cue@2.1.6':
+    resolution: {integrity: sha512-msYQ8yMDaI0Q0sRPPpy+uzvZvXNaBbddbvkKtfTCFcklVdfgDFzjuIynbI0OQpJwZrmrnNT/vm20mYnf0bOCPg==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -154,8 +154,8 @@ packages:
     resolution: {integrity: sha512-i43ZLUa2jfIqz3FHm89S226usUWvgQ2dw7Vf58oGifLDNOWdOZAJ7H6ULKeYPpZItKJQkLn97RKxfC53QTZw9w==}
     engines: {node: '>=22'}
 
-  '@mark1russell7/optional@1.7.0':
-    resolution: {integrity: sha512-HA4K5DP6Tbdgkz5yNl4aYnLSE5HwLwS1W5u9KV9vo6mzNF570pSs5jf/BaVq4uUl9aPcnzCjB4WKXjJgAjPuGQ==}
+  '@mark1russell7/optional@1.9.0':
+    resolution: {integrity: sha512-TdL32y996/LVHhfW0tYeKSnxlIde/441yUrAZrILlhtcr3TkZLWbjaKjaQexgqbw2PRofz56lTcinG/SlWWKNg==}
     engines: {node: '>=22.12'}
 
   '@mark1russell7/otel-ts@0.14.0':
@@ -1016,8 +1016,8 @@ packages:
     resolution: {integrity: sha512-Y38VPSHcqkFrCpFnQ9vuSXmquuv5oXOKpGeT6aGrr3o3Gc9AlVa6JBfUSOCnbxGGZF+/0ooI7KrPuUSztUdU5A==}
     engines: {node: '>=8'}
 
-  tinybench@6.2.5:
-    resolution: {integrity: sha512-b/8GRMdnY4cqkfCLyaFpTGIv1qwfi3oT0mWaepwT++6Z/ZrYehNfZZ2JDKVLKGhNoEkS3IIB1ELtCT0XS5DtOA==}
+  tinybench@6.2.6:
+    resolution: {integrity: sha512-0VTuwLCnhglnPcrN1N4QAE2OIjYP25YJy6/o5YEYG6I9vrJ+z60WX4tLgozOyxo4M5P0XwLO/SnwPfH+mlR/Yg==}
     engines: {node: '>=20.0.0'}
 
   tinyexec@1.6.0:
@@ -1040,8 +1040,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  vite@8.4.4:
-    resolution: {integrity: sha512-UTXAyqEBRcwJNo562rfFirbxBDHRJg7RbYGBdSDsBp+UyZQqc3aOX39Mi0ga4gPT8T0/9w8lMTaDC/RTaJO+RQ==}
+  vite@8.4.5:
+    resolution: {integrity: sha512-D1pBGmAqvuYEVw9z3VK+O6fJfBwr5/C8DFo7oTls79y0gf3lLyXI1zGn8T1mQMenZtdcSPtsB6ag0VsX3sLAhA==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -1199,11 +1199,11 @@ snapshots:
       acorn: 8.19.2
       yaml: 2.9.1
 
-  '@mark1russell7/cue@2.1.5': {}
+  '@mark1russell7/cue@2.1.6': {}
 
   '@mark1russell7/files@0.0.13': {}
 
-  '@mark1russell7/optional@1.7.0': {}
+  '@mark1russell7/optional@1.9.0': {}
 
   '@mark1russell7/otel-ts@0.14.0(@opentelemetry/context-async-hooks@3.1.1(@opentelemetry/api@1.10.0))(@opentelemetry/core@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-logs-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-metrics-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-http@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/exporter-trace-otlp-proto@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/instrumentation@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/resources@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-logs@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-metrics@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-node@0.301.2(@opentelemetry/api@1.10.0))(@opentelemetry/sdk-trace@3.2.0(@opentelemetry/api@1.10.0))(@opentelemetry/semantic-conventions@1.45.0)':
     dependencies:
@@ -1235,7 +1235,7 @@ snapshots:
   '@mark1russell7/site-pages@0.9.9':
     dependencies:
       '@mark1russell7/files': 0.0.13
-      '@mark1russell7/optional': 1.7.0
+      '@mark1russell7/optional': 1.9.0
       '@mark1russell7/rigor-statistics': 0.2.45
       '@mark1russell7/text': 0.0.40
 
@@ -1629,7 +1629,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.1
-      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+      vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12)(yaml@2.9.1))
 
   '@vitest/istanbul-lib-coverage@2.2.0': {}
 
@@ -1637,14 +1637,14 @@ snapshots:
     dependencies:
       '@vitest/istanbul-lib-coverage': 2.2.0
 
-  '@vitest/mocker@5.1.2(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.2(vite@8.4.5(@types/node@26.6.12)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.5.2
     optionalDependencies:
-      vite: 8.4.4(@types/node@26.6.12)(yaml@2.9.1)
+      vite: 8.4.5(@types/node@26.6.12)(yaml@2.9.1)
 
   '@vitest/spy@5.1.2': {}
 
@@ -1868,7 +1868,7 @@ snapshots:
     dependencies:
       ansi-regex: 5.0.1
 
-  tinybench@6.2.5: {}
+  tinybench@6.2.6: {}
 
   tinyexec@1.6.0: {}
 
@@ -1905,7 +1905,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1):
+  vite@8.4.5(@types/node@26.6.12)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1918,10 +1918,10 @@ snapshots:
       napi-windows-process-start-time: 0.1.0
       yaml: 2.9.1
 
-  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1)):
+  vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.2)(vite@8.4.5(@types/node@26.6.12)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.4(@types/node@26.6.12)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.2(vite@8.4.5(@types/node@26.6.12)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -1929,10 +1929,10 @@ snapshots:
       obug: 3.0.0
       picomatch: 4.0.7
       std-env: 4.3.0
-      tinybench: 6.2.5
+      tinybench: 6.2.6
       tinyexec: 1.6.0
       tinyglobby: 0.2.17
-      vite: 8.4.4(@types/node@26.6.12)(yaml@2.9.1)
+      vite: 8.4.5(@types/node@26.6.12)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@opentelemetry/api': 1.10.0
