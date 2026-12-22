@@ -3,13 +3,15 @@
   "version": "0.0.0",
   "description": "Docker Compose Grafana stack (Alloy, Mimir, Loki, Tempo, Grafana) with the lag dashboards",
   "scripts": {
-    "sample-data": "node scripts/send-sample-data.mjs",
-    "node-sample-data": "node scripts/send-node-service-data.mjs",
-    "dashboards": "node scripts/build-dashboards.mjs",
-    "verify": "node scripts/verify-pipeline.mjs",
+    "sample-data": "node scripts/send-sample-data.ts",
+    "node-sample-data": "node scripts/send-node-service-data.ts",
+    "dashboards": "node scripts/build-dashboards.ts",
+    "verify": "node scripts/verify-pipeline.ts",
     "check:conventions": "conventions check",
-    "typecheck": "pnpm --filter @grafana-infra/site run typecheck && tsc -p bench/tsconfig.json",
-    "test:bench": "node --test bench/sink/sink.test.ts"
+    "typecheck": "pnpm --filter @grafana-infra/site run typecheck && tsc -p bench/tsconfig.json && tsc -p scripts/tsconfig.json",
+    "test:bench": "node --test bench/sink/sink.test.ts",
+    "test:scripts": "node --test scripts/build-dashboards.test.ts",
+    "test": "pnpm --filter @grafana-infra/site run test && pnpm test:bench && pnpm test:scripts"
   },
   "packageManager": "pnpm@10.33.0",
   "type": "module",
@@ -41,17 +43,6 @@
         "baseline": 0,
         "failFrom": "2027-01-20",
         "reason": "The sources of grafana-infra had 0 console calls on 2026-11-25, and the count stays at 0. Each console call fails from 2027-01-20. Output for a person goes to the printer of @mark1russell7/text, and a diagnostic goes to a log record of @mark1russell7/otel-ts."
-      },
-      "typed-scripts": {
-        "ignore": [
-          "scripts/build-dashboards.mjs",
-          "scripts/lib/lag-catalog.mjs",
-          "scripts/screenshot-dashboard.mjs",
-          "scripts/send-node-service-data.mjs",
-          "scripts/send-sample-data.mjs",
-          "scripts/verify-pipeline.mjs"
-        ],
-        "reason": "The 6 scripts of 2026-11-25 are JavaScript. The list only gets shorter, and a new JavaScript file fails. The end: a pull request that writes each script in TypeScript, with a tsconfig that the typecheck script examines."
       },
       "shared-ci": {
         "off": "ci.yml runs its own job site (types, tests and build of the site package) on 2026-11-25. The end: a pull request that moves ci.yml to reusable-ci.yml of the template, with the differences as its inputs."

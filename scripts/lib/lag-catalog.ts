@@ -2,7 +2,7 @@
  * A copy of the lag metric, event and span catalog
  * (lag/packages/lag/src/metric-catalog.ts): names, kinds, units and the
  * permitted attribute values. The sample-data, dashboard and verification
- * scripts use it. `node scripts/verify-pipeline.mjs --catalog <path>`
+ * scripts use it. `node scripts/verify-pipeline.ts --catalog <path>`
  * compares it with the TypeScript catalog.
  */
 
@@ -18,7 +18,44 @@ export const NAVIGATION_TYPES = [
     "navigate", "reload", "back-forward", "back-forward-cache", "prerender", "restore", "soft-navigation",
 ];
 
-function metric(key, name, kind, unit, attributes = {}) {
+/** One metric of the catalog: its key, its name, its kind, its unit and the permitted values of each attribute. */
+export interface MetricDef<K extends string = string> {
+    readonly key: K;
+    readonly name: string;
+    readonly kind: "histogram" | "counter";
+    readonly unit: string;
+    readonly attributes: Readonly<Record<string, readonly string[]>>;
+}
+
+/** One event of the catalog. `optional` lists the attributes that some events of the name do not have. */
+export interface EventDef {
+    readonly name: string;
+    readonly attributes: readonly string[];
+    readonly optional?: readonly string[];
+}
+
+/** One span of the catalog. `optional` lists the attributes that some spans of the name do not have. */
+export interface SpanDef<K extends string = string> {
+    readonly key: K;
+    readonly name: string;
+    readonly attributes: readonly string[];
+    readonly optional?: readonly string[];
+}
+
+/** One threshold pair of a web vital. */
+export interface VitalThreshold {
+    readonly good: number;
+    readonly poor: number;
+    readonly unit: string;
+}
+
+function metric<K extends string>(
+    key: K,
+    name: string,
+    kind: MetricDef["kind"],
+    unit: string,
+    attributes: MetricDef["attributes"] = {},
+): MetricDef<K> {
     return { key, name, kind, unit, attributes };
 }
 
@@ -93,13 +130,13 @@ export const METRICS = [
 ];
 
 /** Metric key to definition. */
-export const M = Object.fromEntries(METRICS.map(m => [m.key, m]));
+export const M = Object.fromEntries(METRICS.map((m) => [m.key, m])) as { readonly [K in (typeof METRICS)[number]["key"]]: MetricDef<K> };
 
 /**
  * Every event of the catalog. Every event also has `lag.page_view.id`.
  * `optional` lists the attributes that some events of a name do not have.
  */
-export const EVENTS = [
+export const EVENTS: readonly EventDef[] = [
     {
         name : "browser.web_vital",
         attributes : [
@@ -173,13 +210,13 @@ export const SPANS = [
         attributes : ["duration_ms", "callback.name", "callback.source", "source_kind", "operation"],
         optional : ["operation"],
     },
-];
+] as const satisfies readonly SpanDef[];
 
 /** Span key to definition. */
-export const S = Object.fromEntries(SPANS.map(s => [s.key, s]));
+export const S = Object.fromEntries(SPANS.map((s) => [s.key, s])) as unknown as { readonly [K in (typeof SPANS)[number]["key"]]: SpanDef<K> };
 
 /** Good and poor thresholds of the vitals. A value at or below `good` is good; a value above `poor` is poor. */
-export const VITAL_THRESHOLDS = {
+export const VITAL_THRESHOLDS: { readonly inp: VitalThreshold; readonly cls: VitalThreshold; readonly lcp: VitalThreshold; readonly fcp: VitalThreshold; readonly ttfb: VitalThreshold } = {
     inp : { good : 200, poor : 500, unit : "ms" },
     cls : { good : 0.1, poor : 0.25, unit : "1" },
     lcp : { good : 2_500, poor : 4_000, unit : "ms" },

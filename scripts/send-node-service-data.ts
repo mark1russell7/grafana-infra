@@ -8,7 +8,7 @@
  * The service runs some requests. Each request is a trace: a server span
  * `GET /orders`, a child span `db.query`, and one log line in the context of
  * the server span. One request fails, so its spans have the status ERROR. A
- * counter counts the requests. `scripts/verify-pipeline.mjs --node-summary`
+ * counter counts the requests. `scripts/verify-pipeline.ts --node-summary`
  * then checks that:
  *
  * - Tempo has each trace, with the service name of the sample;
@@ -19,11 +19,11 @@
  * - Mimir has the counter of the service.
  *
  * With --service, a second sample has its own series. CI sends one with the
- * tail sampler of Alloy at TRACE_SAMPLE_PERCENT=0 (verify-pipeline.mjs
+ * tail sampler of Alloy at TRACE_SAMPLE_PERCENT=0 (verify-pipeline.ts
  * --sampled-summary).
  *
  * Usage:
- *   node scripts/send-node-service-data.mjs [--summary node-summary.json]
+ *   node scripts/send-node-service-data.ts [--summary node-summary.json]
  *     [--otlp http://localhost:4318] [--requests 20]
  *     [--service sample-node-service]
  */
@@ -40,7 +40,7 @@ const { values : args } = parseArgs({
     },
 });
 
-/** The service name of the sample. The checks of verify-pipeline.mjs read it from the summary. */
+/** The service name of the sample. The checks of verify-pipeline.ts read it from the summary. */
 const SERVICE_NAME = args.service;
 
 // The OTLP exporters read their endpoint from the environment, so set it before the start
@@ -64,7 +64,7 @@ const logger = logs.getLogger("sample-node-service");
 const requests = metrics.getMeter("sample-node-service").createCounter("sample_node_requests", { description : "The requests of the sample Node service" });
 
 const startedAt = new Date().toISOString();
-const traces = [];
+const traces: { traceId: string; spanId: string; failed: boolean; line: string }[] = [];
 const count = Number(args.requests);
 for (let i = 0; i < count; i++) {
     // The last request fails
