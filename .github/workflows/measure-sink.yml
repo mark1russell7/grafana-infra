@@ -101,20 +101,24 @@ jobs:
           mkdir -p "$OUT"
           echo '{"arm":"${{ matrix.arm }}","rate":${{ matrix.rate }},"round":${{ matrix.round }}}' > "$OUT/meta.json"
           echo idle > phase
+          # The sampler stops its own sleep, so it holds no output open after the step. "$!" is always its newest child.
+          # The loop has no "$(...)": a stop inside one makes bash read the trap wrong, and bash then writes an error.
           (
+            trap 'kill -s KILL "$!" 2>/dev/null; exit 0' TERM
             while true; do
-              p=$(cat phase); t=$(date +%s)
+              read -r p < phase || true; printf -v t '%(%s)T' -1
               docker stats --no-stream --format "{\"t\":$t,\"phase\":\"$p\",\"name\":\"{{.Name}}\",\"mem\":\"{{.MemUsage}}\",\"cpu\":\"{{.CPUPerc}}\"}" >> "$OUT/stats.jsonl"
-              sleep 5
+              sleep 5 & wait "$!"
             done
           ) &
           sampler=$!
+          # The step stops the sampler at each end. The wait sends the job message of the shell to /dev/null.
+          trap 'kill "$sampler" 2>/dev/null || true; wait "$sampler" 2>/dev/null || true' EXIT
           sleep 60
           echo load > phase
           status=0
           node bench/sink/load.ts --rate ${{ matrix.rate }} --seconds "$LOAD_SECONDS" --summary "$OUT/load-summary.json" || status=$?
           echo done > phase
-          kill "$sampler"
           exit "$status"
       - name: Ask the sink one question
         if: ${{ !cancelled() }}

@@ -9,7 +9,7 @@
     "verify": "node scripts/verify-pipeline.mjs",
     "check:conventions": "conventions check",
     "typecheck": "pnpm --filter @grafana-infra/site run typecheck && tsc -p bench/tsconfig.json",
-    "test:bench": "node --test bench/sink/sink.test.ts"
+    "test:bench": "node --test bench/sink/sink.test.ts bench/sink/sampler.test.ts"
   },
   "packageManager": "pnpm@10.34.10",
   "type": "module",
