@@ -257,7 +257,7 @@ Use the same `resource` for the `TracerProvider`, and send the spans with the OT
 
 ## The Lag Monitor dashboard
 
-`scripts/build-dashboards.mjs` generates `config/grafana/provisioning/dashboards/lag-monitor.json`. Do not edit the JSON file. Edit the script, then start it:
+`scripts/build-dashboards.ts` generates `config/grafana/provisioning/dashboards/lag-monitor.json`. Do not edit the JSON file. Edit the script, then start it:
 
 ```sh
 pnpm dashboards
@@ -353,13 +353,13 @@ The Mimir datasource sets `timeInterval` to `15s`, the export interval. Then `$_
    pnpm verify --summary sample-summary.json --node-summary node-summary.json
    ```
 
-`scripts/send-sample-data.mjs` uses the OpenTelemetry JS SDK in the same way as a browser. It simulates six page loads of two services. Each page load has its own `service.instance.id`. The script records each metric of the lag catalog and sends each lag event. It also posts hang reports in the JSON shape of the lag worker, with `fetch` and `keepalive`.
+`scripts/send-sample-data.ts` uses the OpenTelemetry JS SDK in the same way as a browser. It simulates six page loads of two services. Each page load has its own `service.instance.id`. The script records each metric of the lag catalog and sends each lag event. It also posts hang reports in the JSON shape of the lag worker, with `fetch` and `keepalive`.
 
 Three of the page loads also have the add-on `@mark1russell7/lag/async-context`: they send the long callbacks, with and without an operation.
 
 The script also sends the spans, as `createOtelSpanSink` sends them: one trace for each page view, with the hangs, stalls, long animation frames, long callbacks and hidden and frozen periods of the view in it. It also sends the trace of an earlier page that hung and closed during its hang. Only the trace of that page is in the sample, not its metrics or events. A sample page reports the abandoned hang from the hang journal: the span of the hang is in the trace of the page that hung, with a link to the view of the sample page.
 
-`scripts/verify-pipeline.mjs` checks these items:
+`scripts/verify-pipeline.ts` checks these items:
 
 - Alloy, Mimir, Loki, Tempo and Grafana are ready.
 - The receiver answers the CORS preflight of localhost pages. It does not answer it for other origins.
@@ -375,9 +375,9 @@ The script also sends the spans, as `createOtelSpanSink` sends them: one trace f
 - Grafana reads the traces from Tempo. The Loki derived field and the Trace column link to Tempo.
 - With `--node-summary`, the sample Node service: Tempo has each trace, with the server span and its child span. Each log line in Loki has the `trace_id` and the `span_id` of its request, and LogQL finds the line of one trace. Mimir has the span metrics of the service from Alloy (with the failed request, no `instance` label, and no series of Tempo), exemplars with a trace ID of the sample, and the counter of the service. The Loki datasource links `trace_id` to Tempo, and "Logs for this span" of a span of the service gives only the line of its trace.
 
-`scripts/send-node-service-data.mjs` uses `startNodeTelemetry()` of otel-ts, as a Node service does. Each request is a trace: a server span `GET /orders`, a child span `db.query`, and one log line in the context of the server span. The last request fails.
+`scripts/send-node-service-data.ts` uses `startNodeTelemetry()` of otel-ts, as a Node service does. Each request is a trace: a server span `GET /orders`, a child span `db.query`, and one log line in the context of the server span. The last request fails.
 
-`scripts/screenshot-dashboard.mjs` takes screenshots after the sample data:
+`scripts/screenshot-dashboard.ts` takes screenshots after the sample data:
 
 - `fleet.png`: the dashboard for all page loads.
 - `page-<index>.png`: one page load, with every annotation layer on.
@@ -389,9 +389,9 @@ The script also sends the spans, as `createOtelSpanSink` sends them: one trace f
 
 The CI workflow `.github/workflows/verify.yml` does all of this on each pull request: it starts the stack, sends the sample data, verifies the pipeline and uploads the screenshots as the artifact `dashboard-screenshots`.
 
-The workflow then checks the tail sampler. It starts Alloy again with `TRACE_SAMPLE_PERCENT=0`, sends a second Node sample with `--service sample-node-service-sampled`, and runs `verify-pipeline.mjs --sampled-summary`. Tempo must have the trace of the failed request and no other trace of the sample. The span metrics must count each request.
+The workflow then checks the tail sampler. It starts Alloy again with `TRACE_SAMPLE_PERCENT=0`, sends a second Node sample with `--service sample-node-service-sampled`, and runs `verify-pipeline.ts --sampled-summary`. Tempo must have the trace of the failed request and no other trace of the sample. The span metrics must count each request.
 
-If Grafana uses a different port, add `--grafana http://localhost:3300`. To compare `scripts/lib/lag-catalog.mjs` with the lag catalog (metrics, events and spans), add `--catalog ../lag/packages/lag/src/metric-catalog.ts`.
+If Grafana uses a different port, add `--grafana http://localhost:3300`. To compare `scripts/lib/lag-catalog.ts` with the lag catalog (metrics, events and spans), add `--catalog ../lag/packages/lag/src/metric-catalog.ts`.
 
 ## Troubleshooting
 

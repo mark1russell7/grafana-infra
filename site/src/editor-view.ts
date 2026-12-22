@@ -110,7 +110,7 @@ function drawCommands(impact: Impact): void {
   const grafana = snapshot.variables.find((variable) => variable.name === "GRAFANA_PORT")?.composeDefault ?? "";
   byId("up-command").textContent = impact.command;
   byId("run-up").textContent = impact.command;
-  byId("run-sample").textContent = `node scripts/send-sample-data.mjs --endpoint http://localhost:${port("OTLP_HTTP_PORT", otlp)}`;
+  byId("run-sample").textContent = `node scripts/send-sample-data.ts --endpoint http://localhost:${port("OTLP_HTTP_PORT", otlp)}`;
   byId("run-open").textContent = `http://localhost:${port("GRAFANA_PORT", grafana)}`;
 }
 
