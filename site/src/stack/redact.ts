@@ -23,11 +23,11 @@ export function secretValues(texts: readonly string[]): string[] {
 export function redactLines(lines: readonly string[], secrets: readonly string[]): string[] {
   const words = secrets.map((secret) => new RegExp(`(?<![A-Za-z0-9_-])${escaped(secret)}(?![A-Za-z0-9_-])`, "g"));
   return lines.map((line) => {
-    let out = line.replace(ASSIGNMENT, `$1$2${HIDDEN}`);
+    let out = line.replace(ASSIGNMENT, (_all: string, name: string, sign: string) => `${name}${sign}${HIDDEN}`);
     out = out.replace(WITH_OPERAND, (all: string, name: string, operator: string) => (isSecretName(name) ? `\${${name}${operator}${HIDDEN}}` : all));
     const start = out.trimStart();
     if (start.startsWith("#") || start.startsWith("//") || start.startsWith(";")) {
-      for (const word of words) out = out.replace(word, HIDDEN);
+      for (const word of words) out = out.replace(word, () => HIDDEN);
     }
     return out;
   });

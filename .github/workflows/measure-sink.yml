@@ -40,6 +40,7 @@ jobs:
           paths: |
             bench/sink/**
             .github/workflows/measure-sink.yml
+            pnpm-lock.yaml
 
   measure:
     needs: changes

@@ -742,7 +742,7 @@ async function tempoTraces() {
 
 function substitute(expr: string) {
     return expr
-        .replaceAll("$service_name", serviceRegex)
+        .replaceAll("$service_name", () => serviceRegex)
         .replaceAll("$navigation_type", ".+")
         .replaceAll("$instance", ".+")
         .replaceAll("${session_id:regex}", "");
@@ -976,8 +976,8 @@ async function nodeService(headers: Record<string, string>, nodeSummary: NodeSum
     // The query as Grafana fills it for a span of the sample, which has no service.instance.id: Loki must parse it, and it gives only the line of the trace
     const sent = first(nodeSummary.traces, service);
     const filled = logsQuery
-        .replaceAll('${__span.tags["service.name"]}', service)
-        .replaceAll("${__trace.traceId}", sent.traceId)
+        .replaceAll('${__span.tags["service.name"]}', () => service)
+        .replaceAll("${__trace.traceId}", () => sent.traceId)
         .replaceAll('${__span.tags["service.instance.id"]}', "");
     const forSpan = await lokiGet<LokiRangeReply>("/loki/api/v1/query_range", { query : filled, start, end, limit : "10" });
     const lines = entriesOf(forSpan).map(([, line]) => line);
