@@ -227,7 +227,11 @@ const server = createServer((request, response) => {
   });
 });
 
-server.listen(Number(values.port), () => print.line(`the SQLite sink takes OTLP/HTTP JSON on port ${values.port}, file ${values.db}`));
+// With --port 0 the system gives the port, and the line tells it
+server.listen(Number(values.port), () => {
+  const address = server.address();
+  print.line(`the SQLite sink takes OTLP/HTTP JSON on port ${typeof address === "object" && address !== null ? address.port : values.port}, file ${values.db}`);
+});
 const stop = () => server.close(() => {
   db.close();
   process.exit(0);

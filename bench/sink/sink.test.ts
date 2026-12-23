@@ -1,24 +1,27 @@
 // The sink and the load of the measure, end to end, in one process tree: node --test bench/sink/sink.test.ts
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessByStdio } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Readable } from "node:stream";
 import { after, before, test } from "node:test";
 
 const here = import.meta.dirname;
 const folder = mkdtempSync(join(tmpdir(), "sink-test-"));
 
-const freePort = (): Promise<number> =>
+/** This function gives the port that the sink writes in its first line. The sink binds port 0, so the system selects the port. */
+const portOf = (child: ChildProcessByStdio<null, Readable, null>): Promise<number> =>
   new Promise((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, () => {
-      const address = server.address();
-      server.close(() => (typeof address === "object" && address !== null ? resolve(address.port) : reject(new Error("no port"))));
+    let out = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      out += chunk.toString("utf8");
+      const found = / on port (\d+),/.exec(out)?.[1];
+      if (found !== undefined) resolve(Number(found));
     });
+    child.once("error", reject);
+    child.once("exit", (code) => reject(new Error(`the sink ended with code ${String(code)} before it gave its port: ${out}`)));
   });
 
 const run = (script: string, args: readonly string[]): Promise<{ code: number | null; out: string }> =>
@@ -35,13 +38,14 @@ const url = (path: string): string => `http://127.0.0.1:${port}${path}`;
 const json = async (path: string): Promise<Record<string, unknown>> => (await (await fetch(url(path))).json()) as Record<string, unknown>;
 
 before(async () => {
-  port = await freePort();
-  sink = spawn(process.execPath, [join(here, "sqlite-sink.ts"), "--db", join(folder, "otlp.db"), "--port", String(port)], { stdio: "ignore" });
+  const started = spawn(process.execPath, [join(here, "sqlite-sink.ts"), "--db", join(folder, "otlp.db"), "--port", "0"], { stdio: ["ignore", "pipe", "ignore"] });
+  sink = started;
+  port = await portOf(started);
   for (let i = 0; i < 100; i += 1) {
     try {
       if ((await fetch(url("/ready"))).ok) return;
     } catch {
-      // the sink is not listening yet
+      // the sink does not answer yet
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }

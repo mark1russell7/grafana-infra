@@ -1,0 +1,12 @@
+{
+  "files": [
+    {
+      "kind": "record",
+      "path": "config/grafana/provisioning/dashboards/lag-monitor.json",
+      "writer": "scripts/build-dashboards.ts",
+      "scope": "repository",
+      "reason": "Grafana reads the file from a clone when the stack starts, with no build step. CI checks the file against its script.",
+      "end": "The compose stack writes the dashboard before Grafana starts."
+    }
+  ]
+}
