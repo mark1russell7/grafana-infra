@@ -21,8 +21,8 @@ importers:
         specifier: ^0.8.0
         version: 0.8.3(@opentelemetry/api@1.10.0)
       '@mark1russell7/text':
-        specifier: ^0.0.45
-        version: 0.0.45
+        specifier: ^0.0.51
+        version: 0.0.51
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -69,12 +69,12 @@ importers:
         specifier: ^0.9.2
         version: 0.9.9
       '@mark1russell7/text':
-        specifier: ^0.0.45
-        version: 0.0.45
+        specifier: ^0.0.51
+        version: 0.0.51
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^2.0.0
-        version: 2.1.7
+        specifier: ^7.0.0
+        version: 7.0.0
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.12
@@ -145,8 +145,8 @@ packages:
     engines: {node: '>=22'}
     hasBin: true
 
-  '@mark1russell7/cue@2.1.7':
-    resolution: {integrity: sha512-DkiJOy9psB9Hw0q29zBk3tiyVG6ctBPl628+DCb6emBs0BUzBQ80Cg5rGQHNWV0D/wyswHCBQetF4ZAuiTJRLw==}
+  '@mark1russell7/cue@7.0.0':
+    resolution: {integrity: sha512-p2FkMMj4ca/SYSn3Hlu+o+G9U4JAbDdm2gxtktqXiqqky0xAzpvjw22Pqc3KGE/lNait5KkRBCmSbyf9kMUhxw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -271,8 +271,8 @@ packages:
     resolution: {integrity: sha512-YwqEX0rKmUx0FZxwn3iXZ1N9VLdpnnix8VTYAaRowHGalpP39bYttUARkUDxWepuI3tN6kmUa2IUwLfz5lXO2g==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.45':
-    resolution: {integrity: sha512-eZy54Y0bd4k9AhQtsj5qqL34Sshvbs0xR8H6enJg8/lqcIiEGQiMhdYBUSfnyB/kJ2GqdOeCN8T4fDB4586NAw==}
+  '@mark1russell7/text@0.0.51':
+    resolution: {integrity: sha512-++D+iVZhR4wkU7HT3na1UTWOXu67ClrngOQMOq1WIt914ZMqdYHb9JRye0W6bgKvM/qKCtT/fngf2+QdX8tq7A==}
     engines: {node: '>=22.12'}
 
   '@opentelemetry/api@1.10.0':
@@ -1203,7 +1203,9 @@ snapshots:
       acorn: 8.19.2
       yaml: 2.9.1
 
-  '@mark1russell7/cue@2.1.7': {}
+  '@mark1russell7/cue@7.0.0':
+    dependencies:
+      '@mark1russell7/text': 0.0.51
 
   '@mark1russell7/files@0.0.13': {}
 
@@ -1251,7 +1253,7 @@ snapshots:
 
   '@mark1russell7/text@0.0.40': {}
 
-  '@mark1russell7/text@0.0.45': {}
+  '@mark1russell7/text@0.0.51': {}
 
   '@opentelemetry/api@1.10.0': {}
 
