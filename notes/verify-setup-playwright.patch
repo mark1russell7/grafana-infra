@@ -9,7 +9,13 @@ The patch also removes the exception playwright-install from package.json, becau
 
 The time of the install step before the change, from the newest 20 runs of 2026-12-23 to 2026-12-29:
 p50 20 s, p95 39 s, longest 67 s. No job timed out.
-The runs are 51443866663 to 52499420822. The times come from started_at and completed_at of the step in
+Each run and its time, all green and none skipped:
+  52499420822: 19 s, 52495155263: 38 s, 52458247983: 30 s, 52451327281: 19 s
+  52397257170: 67 s, 52232568483: 18 s, 52084717589: 18 s, 52081704363: 30 s
+  51836811579: 18 s, 51832838169: 27 s, 51772195538: 21 s, 51772177224: 16 s
+  51772159880: 23 s, 51725528336: 12 s, 51720727081: 29 s, 51683765537: 23 s
+  51678691517: 15 s, 51674356528: 18 s, 51669066895: 16 s, 51443866663: 25 s
+The times come from started_at and completed_at of the step in
 GET /repos/mark1russell7/grafana-infra/actions/runs/<run>/jobs.
 
 diff --git a/.github/workflows/verify.yml b/.github/workflows/verify.yml
