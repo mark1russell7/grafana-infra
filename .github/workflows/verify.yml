@@ -73,7 +73,10 @@ jobs:
         run: node scripts/verify-pipeline.ts --sampled-summary node-summary-sampled.json
       - name: Install Chromium for the screenshots
         if: always()
-        run: pnpm exec playwright install --with-deps chromium
+        uses: mark1russell7/template/.github/actions/setup-playwright@9347daa39c940331f40e39677ef6e4fb2546db35 # main
+        with:
+          browsers: chromium
+          command: pnpm exec playwright
       - name: Screenshots of the dashboard
         if: always()
         run: node scripts/screenshot-dashboard.ts --summary sample-summary.json --out screenshots

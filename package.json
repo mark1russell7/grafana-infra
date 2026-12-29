@@ -46,12 +46,6 @@
       },
       "shared-ci": {
         "off": "ci.yml runs its own job site (types, tests and build of the site package) on 2026-11-25. The end: a pull request that moves ci.yml to reusable-ci.yml of the template, with the differences as its inputs."
-      },
-      "playwright-install": {
-        "ignore": [
-          ".github/workflows/verify.yml"
-        ],
-        "reason": "verify.yml installs Chromium with its own command on 2026-11-25. The end: verify.yml uses the action setup-playwright of the template, in the same pull request as the shared CI."
       }
     }
   },
