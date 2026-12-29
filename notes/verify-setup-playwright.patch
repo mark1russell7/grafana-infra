@@ -1,0 +1,44 @@
+The install of Chromium in verify.yml moves to the shared action setup-playwright.
+
+The next run of verify.yml must show a green step "Install Chromium for the screenshots" and the artifact dashboard-screenshots.
+
+Apply it from the root of the repository: git apply notes/verify-setup-playwright.patch
+Then remove this file in the same commit.
+
+The patch also removes the exception playwright-install from package.json, because the raw command is gone.
+
+The time of the install step before the change, from the newest 20 runs of 2026-12-23 to 2026-12-29:
+p50 20 s, p95 39 s, longest 67 s. No job timed out.
+
+diff --git a/.github/workflows/verify.yml b/.github/workflows/verify.yml
+index b246153..26177d5 100644
+--- a/.github/workflows/verify.yml
++++ b/.github/workflows/verify.yml
+@@ -73,7 +73,9 @@ jobs:
+         run: node scripts/verify-pipeline.ts --sampled-summary node-summary-sampled.json
+       - name: Install Chromium for the screenshots
+         if: always()
+-        run: pnpm exec playwright install --with-deps chromium
++        uses: mark1russell7/template/.github/actions/setup-playwright@9347daa39c940331f40e39677ef6e4fb2546db35 # main
++        with:
++          command: pnpm exec playwright
+       - name: Screenshots of the dashboard
+         if: always()
+         run: node scripts/screenshot-dashboard.ts --summary sample-summary.json --out screenshots
+diff --git a/package.json b/package.json
+index 0bf9d38..1a14679 100644
+--- a/package.json
++++ b/package.json
+@@ -46,12 +46,6 @@
+       },
+       "shared-ci": {
+         "off": "ci.yml runs its own job site (types, tests and build of the site package) on 2026-11-25. The end: a pull request that moves ci.yml to reusable-ci.yml of the template, with the differences as its inputs."
+-      },
+-      "playwright-install": {
+-        "ignore": [
+-          ".github/workflows/verify.yml"
+-        ],
+-        "reason": "verify.yml installs Chromium with its own command on 2026-11-25. The end: verify.yml uses the action setup-playwright of the template, in the same pull request as the shared CI."
+       }
+     }
+   },
