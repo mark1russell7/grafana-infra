@@ -39,6 +39,11 @@ jobs:
       - run: pnpm --filter @grafana-infra/site run build
       # a test of the sink and the load of the measure-sink workflow
       - run: pnpm test:bench
+      # The function report of the site tests on main, as the artifact coverage. A failure gives a warning.
+      - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: mark1russell7/template/.github/actions/coverage@9347daa39c940331f40e39677ef6e4fb2546db35 # main
+        with:
+          strict: "false"
 
   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
   # template, "The site config"). The Pages workflow deploys the same site from main.
