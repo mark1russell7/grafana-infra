@@ -58,8 +58,9 @@ function select(id: string): void {
 function nodeButton(node: MapNode, extra: string): HTMLButtonElement {
   const button = h(
     "button",
-    { type: "button", class: `node ${extra}`, "data-node": node.id, "aria-label": `${node.title}, ${node.name}` },
+    { type: "button", class: `node ${extra}`, "data-node": node.id, "data-name": node.name },
     h("span", { class: "node-title" }, node.title),
+    " ",
     h("span", { class: "node-detail", "data-live": node.detail }, ""),
   );
   button.addEventListener("click", () => select(node.id));
@@ -193,6 +194,11 @@ function paintWide(root: HTMLElement): void {
 
 function paintLive(): void {
   for (const element of document.querySelectorAll<HTMLElement>("#map [data-live]")) element.textContent = live(element.dataset["live"]!);
+  // The name of a node starts with its two visible texts, so a voice command can use them (WCAG 2.5.3)
+  for (const button of document.querySelectorAll<HTMLElement>("#map .node[data-name]")) {
+    const words = [".node-title", ".node-detail"].map((part) => button.querySelector(part)?.textContent ?? "").filter((text) => text !== "");
+    button.setAttribute("aria-label", `${words.join(" ")}, ${button.dataset["name"]!}`);
+  }
 }
 
 function drawPicker(root: HTMLElement): void {

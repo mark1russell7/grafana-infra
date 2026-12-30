@@ -155,11 +155,12 @@ function drawGrid(): void {
           "data-link": linkOf(panel),
           "data-match": String(panelMatches(panel, view.filter, view.search)),
           "aria-pressed": String(linkOf(panel) === "selected"),
-          "aria-label": `${panel.title}, ${panel.type}${panel.rules.length > 0 ? ", reads a recording rule" : ""}`,
+          "aria-label": `${panel.title} ${panel.type}${panel.rules.length > 0 ? ` ${panel.rules.length} rules, reads a recording rule` : ""}`,
           title: panel.title,
         },
         h("span", { class: "tile-title" }, panel.title),
-        h("span", { class: "tile-kind" }, panel.type, panel.rules.length > 0 ? h("span", { class: "tile-rule" }, `${panel.rules.length} rules`) : null),
+        " ",
+        h("span", { class: "tile-kind" }, panel.type, panel.rules.length > 0 ? " " : null, panel.rules.length > 0 ? h("span", { class: "tile-rule" }, `${panel.rules.length} rules`) : null),
       );
       button.addEventListener("click", () => choosePanel(board, panel.id));
       return button;
