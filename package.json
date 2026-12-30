@@ -18,7 +18,7 @@
   "license": "MIT",
   "private": true,
   "devDependencies": {
-    "@mark1russell7/conventions": "^0.70.0",
+    "@mark1russell7/conventions": "^0.74.20",
     "@mark1russell7/otel-ts": "^0.14.0",
     "@mark1russell7/rigor-generators": "^0.2.0",
     "@mark1russell7/sqlite": "^0.8.0",
@@ -50,6 +50,7 @@
     }
   },
   "sitePages": {
-    "bareErrors": "fail"
+    "bareErrors": "fail",
+    "labels": "fail"
   }
 }
