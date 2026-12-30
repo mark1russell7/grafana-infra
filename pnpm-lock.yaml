@@ -21,8 +21,8 @@ importers:
         specifier: ^0.8.0
         version: 0.8.3(@opentelemetry/api@1.10.0)
       '@mark1russell7/text':
-        specifier: ^0.0.52
-        version: 0.0.52
+        specifier: ^0.2.0
+        version: 0.2.0
       '@opentelemetry/api':
         specifier: ^1.10.0
         version: 1.10.0
@@ -69,12 +69,12 @@ importers:
         specifier: ^0.14.2
         version: 0.14.2
       '@mark1russell7/text':
-        specifier: ^0.0.52
-        version: 0.0.52
+        specifier: ^0.2.0
+        version: 0.2.0
     devDependencies:
       '@mark1russell7/cue':
-        specifier: ^8.0.0
-        version: 8.0.0
+        specifier: ^9.0.0
+        version: 9.0.0
       '@types/node':
         specifier: ^26.6.4
         version: 26.6.12
@@ -182,8 +182,8 @@ packages:
       zod:
         optional: true
 
-  '@mark1russell7/cue@8.0.0':
-    resolution: {integrity: sha512-v4bjYlm+zpIL2qCMlvGEwSfW0bMT4hq7xBTXZxeVLpBaXe7WIxb4jXtjMROZbhqyru1/UTu474uio6XzP99mhQ==}
+  '@mark1russell7/cue@9.0.0':
+    resolution: {integrity: sha512-9Bqys10J2t6fTEfjmcry8jdlQXQJfDTjLA1MqferLTo/4m7gb/od9GV05cIezusZ8jNBapo7BE3eEVZx0Mp/iA==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -466,12 +466,12 @@ packages:
     resolution: {integrity: sha512-YwqEX0rKmUx0FZxwn3iXZ1N9VLdpnnix8VTYAaRowHGalpP39bYttUARkUDxWepuI3tN6kmUa2IUwLfz5lXO2g==}
     engines: {node: '>=22.12'}
 
-  '@mark1russell7/text@0.0.52':
-    resolution: {integrity: sha512-TvXGFPn/uNdv7NF0IiXzcqfeQCLy53S/2cjgiswPxEeYduoxtuWpa2mhTYnoYeHrk7DLd05HJutKmBEGsKqOUA==}
-    engines: {node: '>=22.12'}
-
   '@mark1russell7/text@0.0.6':
     resolution: {integrity: sha512-IwKQHx9U+k5AbEzZ8q4CxImQCuYXSFhvzMOSgy5UGYrZRIBO9RES7SYrXDrKqQFtMl5qD2QbibffevUPsrUW+A==}
+    engines: {node: '>=22.12'}
+
+  '@mark1russell7/text@0.2.0':
+    resolution: {integrity: sha512-RwATyhH9VchY4BdPh46isz+Zi7ebZwF89JcvKnZ+Cr4ie/FAPZSpfZu50ziHxtnLCzAxgNddit0CuYDPZs5TEQ==}
     engines: {node: '>=22.12'}
 
   '@opentelemetry/api@1.10.0':
@@ -1495,9 +1495,9 @@ snapshots:
       - pg
       - ws
 
-  '@mark1russell7/cue@8.0.0':
+  '@mark1russell7/cue@9.0.0':
     dependencies:
-      '@mark1russell7/text': 0.0.52
+      '@mark1russell7/text': 0.2.0
 
   '@mark1russell7/files@0.0.13': {}
 
@@ -1606,9 +1606,9 @@ snapshots:
 
   '@mark1russell7/text@0.0.40': {}
 
-  '@mark1russell7/text@0.0.52': {}
-
   '@mark1russell7/text@0.0.6': {}
+
+  '@mark1russell7/text@0.2.0': {}
 
   '@opentelemetry/api@1.10.0': {}
 

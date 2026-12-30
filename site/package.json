@@ -14,10 +14,10 @@
   },
   "dependencies": {
     "@mark1russell7/site-pages": "^0.14.2",
-    "@mark1russell7/text": "^0.0.52"
+    "@mark1russell7/text": "^0.2.0"
   },
   "devDependencies": {
-    "@mark1russell7/cue": "^8.0.0",
+    "@mark1russell7/cue": "^9.0.0",
     "@types/node": "^26.6.4",
     "typescript": "^7.0.2",
     "vite": "^8.3.5",
