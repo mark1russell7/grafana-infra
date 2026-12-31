@@ -25,12 +25,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: mark1russell7/template/.github/actions/setup-pnpm@7ec673a06b9924bcc5a81049f627f121be5c2668 # main
+      - uses: mark1russell7/template/.github/actions/setup-pnpm@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           cache: pnpm
-      - uses: mark1russell7/template/.github/actions/pnpm-install@7ec673a06b9924bcc5a81049f627f121be5c2668 # main
+      - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
       # Each rule of @mark1russell7/conventions, with the settings in package.json. It reads the files, so it needs no build.
       - run: pnpm check:conventions
       # the types of the site and of the scripts of bench/
@@ -41,14 +41,14 @@ jobs:
       - run: pnpm test:bench
       # The function report of the site tests on main, as the artifact coverage. A failure gives a warning.
       - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-        uses: mark1russell7/template/.github/actions/coverage@7ec673a06b9924bcc5a81049f627f121be5c2668 # main
+        uses: mark1russell7/template/.github/actions/coverage@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
         with:
           strict: "false"
 
   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
   # template, "The site config"). The Pages workflow deploys the same site from main.
   site-check:
-    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@7ec673a06b9924bcc5a81049f627f121be5c2668 # main
+    uses: mark1russell7/template/.github/workflows/reusable-pages-check.yml@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
     permissions:
       contents: read
 
@@ -62,6 +62,6 @@ jobs:
     timeout-minutes: 10
     permissions: {}
     steps:
-      - uses: mark1russell7/template/.github/actions/gate-summary@7ec673a06b9924bcc5a81049f627f121be5c2668 # main
+      - uses: mark1russell7/template/.github/actions/gate-summary@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
         with:
           needs: ${{ toJSON(needs) }}
