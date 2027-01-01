@@ -12,3 +12,4 @@ This file is the plan of grafana-infra. The Status page of the site reads it.
 | profiles-route | A route for profiles | not started | Alloy has no output for profiles today, so Pyroscope has no data from the browser. |
 | pin-pyroscope | A pinned Pyroscope image | not started | `docker-compose.yml` uses `grafana/pyroscope:latest`, so a new start can get a different version. |
 | log-stream-panel | The Log Stream query | not started | The panel reads the label `exporter`, and `loki.yaml` indexes only `service_name` and `event_name`. |
+| shared-ci | The shared CI | not started | The change is ready in `notes/shared-ci.workflow.patch`, and no CI run has tested it. If the patch does not apply, replace the job `site` of `ci.yml` with its job `ci`. |
