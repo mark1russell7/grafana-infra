@@ -58,6 +58,16 @@ index bdb44dc..9a50cb1 100644
      runs-on: ubuntu-latest
      timeout-minutes: 10
      permissions: {}
+diff --git a/docs/ROADMAP.md b/docs/ROADMAP.md
+index 3f15fdd..14a3cec 100644
+--- a/docs/ROADMAP.md
++++ b/docs/ROADMAP.md
+@@ -12,4 +12,4 @@ This file is the plan of grafana-infra. The Status page of the site reads it.
+ | profiles-route | A route for profiles | not started | Alloy has no output for profiles today, so Pyroscope has no data from the browser. |
+ | pin-pyroscope | A pinned Pyroscope image | not started | `docker-compose.yml` uses `grafana/pyroscope:latest`, so a new start can get a different version. |
+ | log-stream-panel | The Log Stream query | not started | The panel reads the label `exporter`, and `loki.yaml` indexes only `service_name` and `event_name`. |
+-| shared-ci | The shared CI | not started | The change is ready in `notes/shared-ci.workflow.patch`, and no CI run has tested it. If the patch does not apply, replace the job `site` of `ci.yml` with its job `ci`. |
++| shared-ci | The shared CI | done | The job `ci` of `ci.yml` calls the shared CI of the template, and the site check is its own job. |
 diff --git a/package.json b/package.json
 index b71b2a0..199ae01 100644
 --- a/package.json
