@@ -1,0 +1,74 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index bdb44dc..9a50cb1 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -1,4 +1,5 @@
+-# This workflow examines the site package: its types, its tests and its build.
++# The CI of this repository. The job ci is the shared CI of mark1russell7 (reusable-ci.yml, CI.md of the template) with
++# its default inputs: it runs the scripts typecheck, check:conventions and test of package.json, and the build of the site.
+ # The scheduled Pages run asks for a green run of this workflow on main.
+ name: ci
+ 
+@@ -16,34 +17,13 @@ concurrency:
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ jobs:
+-  site:
+-    runs-on: ubuntu-latest
+-    timeout-minutes: 10
++  # On a push to main, the job coverage of the shared CI keeps the function report of the site tests as the artifact coverage.
++  ci:
++    uses: mark1russell7/template/.github/workflows/reusable-ci.yml@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+     permissions:
+       contents: read
+-    steps:
+-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+-        with:
+-          persist-credentials: false
+-      - uses: mark1russell7/template/.github/actions/setup-pnpm@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+-        with:
+-          node-version: 24
+-          cache: pnpm
+-      - uses: mark1russell7/template/.github/actions/pnpm-install@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+-      # Each rule of @mark1russell7/conventions, with the settings in package.json. It reads the files, so it needs no build.
+-      - run: pnpm check:conventions
+-      # the types of the site and of the scripts of bench/
+-      - run: pnpm typecheck
+-      - run: pnpm --filter @grafana-infra/site run test
+-      - run: pnpm --filter @grafana-infra/site run build
+-      # a test of the sink and the load of the measure-sink workflow
+-      - run: pnpm test:bench
+-      # The function report of the site tests on main, as the artifact coverage. A failure gives a warning.
+-      - if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+-        uses: mark1russell7/template/.github/actions/coverage@ca945514a1cbabebc74d5382ae0dcc376ce54aee # main
+-        with:
+-          strict: "false"
++    secrets:
++      CONVENTIONS_PRIVATE_NAMES: ${{ secrets.CONVENTIONS_PRIVATE_NAMES }}
+ 
+   # The site of .github/site.json: the build, the site check and the probe, with no deploy (CI.md of the
+   # template, "The site config"). The Pages workflow deploys the same site from main.
+@@ -57,7 +37,7 @@ jobs:
+   ci-ok:
+     name: CI OK
+     if: ${{ !cancelled() }}
+-    needs: [site, site-check]
++    needs: [ci, site-check]
+     runs-on: ubuntu-latest
+     timeout-minutes: 10
+     permissions: {}
+diff --git a/package.json b/package.json
+index b71b2a0..199ae01 100644
+--- a/package.json
++++ b/package.json
+@@ -43,9 +43,6 @@
+         "baseline": 0,
+         "failFrom": "2027-01-20",
+         "reason": "The sources of grafana-infra had 0 console calls on 2026-11-25, and the count stays at 0. Each console call fails from 2027-01-20. Output for a person goes to the printer of @mark1russell7/text, and a diagnostic goes to a log record of @mark1russell7/otel-ts."
+-      },
+-      "shared-ci": {
+-        "off": "ci.yml runs its own job site (types, tests and build of the site package) on 2026-11-25. The end: a pull request that moves ci.yml to reusable-ci.yml of the template, with the differences as its inputs."
+       }
+     }
+   },
